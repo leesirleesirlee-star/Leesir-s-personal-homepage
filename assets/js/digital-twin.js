@@ -646,11 +646,12 @@
     var segments = splitInlineMath(raw);
     var segmentIndex = 0;
     var textNode = null;
-    var chars = null;
+    var plainText = "";
     var startedAt = null;
     var duration = 0;
     var frameId = null;
     var finished = false;
+    var lastScrollAt = 0;
     var raf = window.requestAnimationFrame || function (callback) {
       return window.setTimeout(function () { callback(Date.now()); }, 16);
     };
@@ -682,15 +683,16 @@
         window.setTimeout(nextSegment, 60);
         return;
       }
-      chars = Array.from(markdownToPlain(segment.value));
-      if (!chars.length) {
+      plainText = markdownToPlain(segment.value);
+      if (!plainText.length) {
         window.setTimeout(nextSegment, 0);
         return;
       }
       textNode = document.createTextNode("");
       chunk.appendChild(textNode);
       startedAt = null;
-      duration = Math.max(220, Math.min(1600, chars.length * 7));
+      duration = Math.max(220, Math.min(1600, plainText.length * 7));
+      lastScrollAt = 0;
       frameId = raf(step);
     }
 
@@ -698,14 +700,17 @@
       if (finished) return;
       if (startedAt === null) startedAt = now;
       var progress = Math.min(1, (now - startedAt) / duration);
-      var count = Math.max(1, Math.floor(chars.length * progress));
-      textNode.nodeValue = chars.slice(0, count).join("");
+      var count = Math.max(1, Math.floor(plainText.length * progress));
+      textNode.nodeValue = plainText.substring(0, count);
       if (progress < 1) {
-        if (count % 6 === 0) scrollToLatest();
+        if (now - lastScrollAt > 120) {
+          scrollToLatest();
+          lastScrollAt = now;
+        }
         frameId = raf(step);
       } else {
         textNode = null;
-        chars = null;
+        plainText = "";
         nextSegment();
       }
     }

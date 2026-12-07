@@ -985,9 +985,12 @@
   /* ---------- 5. 导航毛玻璃 ---------- */
   function initNavbar() {
     var navbar = document.getElementById("navbar");
+    var isScrolled = false;
     function onScroll() {
-      if (window.scrollY > 24) navbar.classList.add("scrolled");
-      else navbar.classList.remove("scrolled");
+      var show = window.scrollY > 24;
+      if (show === isScrolled) return;
+      isScrolled = show;
+      navbar.classList.toggle("scrolled", show);
     }
     window.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
@@ -1599,8 +1602,11 @@
   function initBackToTop() {
     var btn = document.getElementById("back-to-top");
     if (!btn) return;
+    var isVisible = false;
     function onScroll() {
       var show = window.scrollY > 400;
+      if (show === isVisible) return;
+      isVisible = show;
       btn.classList.toggle("show", show);
       btn.setAttribute("aria-hidden", show ? "false" : "true");
     }
