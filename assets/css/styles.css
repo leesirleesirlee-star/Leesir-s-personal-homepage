@@ -2849,35 +2849,104 @@ button.stat {
   gap: 9px;
   color: var(--text-secondary);
 }
-.chat-thinking-label {
-  position: relative;
-  display: inline-block;
-  font-size: 14px;
-  letter-spacing: 0.02em;
+/* ---------- 状态层：Claude Code 骨架 + 三点轨道 ---------- */
+.chat-answer.cc { display: block; }
+
+.cc-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
   color: var(--text-secondary);
-  background: linear-gradient(
-    90deg,
-    var(--text-secondary) 0%,
-    var(--text-secondary) 35%,
-    var(--accent) 50%,
-    var(--text-secondary) 65%,
-    var(--text-secondary) 100%
-  );
-  background-size: 220% 100%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: chat-thinking-shine 2.4s ease-in-out infinite;
+  font-size: 12.5px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+  user-select: none;
 }
-@keyframes chat-thinking-shine {
-  from { background-position: -80% 0; }
-  to { background-position: 180% 0; }
+.chat-answer.cc-has-steps .cc-head { cursor: pointer; }
+.chat-answer.cc-has-steps .cc-head:hover { color: var(--text); }
+
+.cc-glyph {
+  display: inline-block;
+  width: 1.05em;
+  flex-shrink: 0;
+  text-align: center;
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+  color: var(--accent);
+  transition: color 2s linear, opacity 200ms cubic-bezier(0.25, 1, 0.5, 1);
 }
+.cc-verb { color: var(--text-secondary); transition: color 2s linear; }
+.cc-ellipsis { color: var(--text-secondary); transition: color 2s linear; }
+.cc-meta {
+  color: var(--text-secondary);
+  opacity: 0.7;
+  font-size: 11.5px;
+  transition: color 2s linear;
+}
+.cc-chev {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  opacity: 0.5;
+  transition: transform 260ms cubic-bezier(0.25, 1, 0.5, 1), opacity 200ms ease;
+}
+.chat-answer.is-open .cc-chev { transform: rotate(180deg); }
+
+/* 12 秒无进展：缓慢漂移到错误红，一有进展立刻复位 */
+.chat-answer[data-stall="1"] .cc-glyph,
+.chat-answer[data-stall="1"] .cc-verb,
+.chat-answer[data-stall="1"] .cc-ellipsis,
+.chat-answer[data-stall="1"] .cc-meta,
+.chat-answer[data-stall="1"] .cc-dots { color: rgb(171, 43, 63); }
+[data-theme="dark"] .chat-answer[data-stall="1"] .cc-glyph,
+[data-theme="dark"] .chat-answer[data-stall="1"] .cc-verb,
+[data-theme="dark"] .chat-answer[data-stall="1"] .cc-ellipsis,
+[data-theme="dark"] .chat-answer[data-stall="1"] .cc-meta,
+[data-theme="dark"] .chat-answer[data-stall="1"] .cc-dots { color: #E88A8A; }
+
+/* 折叠的思考过程 */
+.cc-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 300ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+.chat-answer.is-open .cc-body { grid-template-rows: 1fr; }
+.cc-body > .cc-inner { overflow: hidden; }
+.cc-steps { padding: 7px 0 4px 1px; }
+.cc-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 3px 0;
+  opacity: 0;
+  transform: translateY(3px);
+  animation: cc-step-in 380ms cubic-bezier(0.25, 1, 0.5, 1) forwards;
+}
+@keyframes cc-step-in { to { opacity: 1; transform: none; } }
+.cc-step-dot {
+  width: 4px;
+  height: 4px;
+  margin-top: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  opacity: 0.45;
+}
+.cc-step-text { font-size: 12.5px; line-height: 1.65; color: var(--text-secondary); }
+.cc-answer-body { min-height: 0; }
+@keyframes cc-glyph-breathe {
+  0%, 49.99% { opacity: 1; }
+  50%, 100% { opacity: 0.42; }
+}
+/* 三点轨道：保留三角轨道旋转，按 Claude 波浪重调节奏 */
 .chat-thinking-dots {
   position: relative;
-  width: 22px;
-  height: 18px;
+  width: 20px;
+  height: 16px;
   flex-shrink: 0;
+  color: var(--accent);
+  transition: color 2s linear;
 }
 .chat-thinking-orbit {
   position: absolute;
@@ -2885,7 +2954,7 @@ button.stat {
   right: 0;
   bottom: 0;
   left: 0;
-  animation: chat-dot-orbit 4.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: chat-dot-orbit 3.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 .chat-thinking-dots i {
   position: absolute;
@@ -2893,23 +2962,23 @@ button.stat {
   top: 50%;
   width: 0;
   height: 0;
-  animation: chat-dot-move 4.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: chat-dot-move 3.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
-.chat-thinking-dots i:nth-child(1) { --x0: -7px; --tx: 0px; --ty: -5.8px; }
-.chat-thinking-dots i:nth-child(2) { --x0: 0px; --tx: 5px; --ty: 2.9px; }
-.chat-thinking-dots i:nth-child(3) { --x0: 7px; --tx: -5px; --ty: 2.9px; }
+.chat-thinking-dots i:nth-child(1) { --x0: -5.2px; --tx: 0px; --ty: -4.4px; }
+.chat-thinking-dots i:nth-child(2) { --x0: 0px; --tx: 3.8px; --ty: 2.2px; }
+.chat-thinking-dots i:nth-child(3) { --x0: 5.2px; --tx: -3.8px; --ty: 2.2px; }
 .chat-thinking-dots i span {
   position: absolute;
-  left: -2.4px;
-  top: -2.4px;
-  width: 4.8px;
-  height: 4.8px;
+  left: -1.7px;
+  top: -1.7px;
+  width: 3.4px;
+  height: 3.4px;
   border-radius: 50%;
   background: currentColor;
-  animation: chat-dot-breathe 1.15s ease-in-out infinite;
+  animation: chat-dot-breathe 1.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
-.chat-thinking-dots i:nth-child(2) span { animation-delay: 0.17s; }
-.chat-thinking-dots i:nth-child(3) span { animation-delay: 0.34s; }
+.chat-thinking-dots i:nth-child(2) span { animation-delay: 0.15s; }
+.chat-thinking-dots i:nth-child(3) span { animation-delay: 0.30s; }
 @keyframes chat-dot-move {
   0%, 30% { transform: translate(var(--x0), 0); }
   42%, 86% { transform: translate(var(--tx), var(--ty)); }
@@ -2919,13 +2988,56 @@ button.stat {
   0%, 36% { transform: rotate(0deg); }
   86%, 100% { transform: rotate(360deg); }
 }
+/* Claude 式脉冲：每颗点走完整条 暗→亮→暗，错峰 0.15s 形成波 */
 @keyframes chat-dot-breathe {
-  0%, 100% { transform: scale(0.66); opacity: 0.62; }
-  50% { transform: scale(1.16); opacity: 1; }
+  0%, 10% { transform: scale(0.72); opacity: 0.16; }
+  32% { transform: scale(1.14); opacity: 1; }
+  58%, 74% { transform: scale(1); opacity: 0.9; }
+  94%, 100% { transform: scale(0.72); opacity: 0.16; }
 }
 .chat-bubble-error { color: #C0392B; }
 [data-theme="dark"] .chat-bubble-error { color: #FF7A72; }
 .chat-input-wrap { padding-left: 8px; }
+.chat-modes {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 0 2px 8px;
+}
+.chat-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--line, var(--accent-soft));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: color 200ms cubic-bezier(0.25, 1, 0.5, 1),
+              border-color 200ms cubic-bezier(0.25, 1, 0.5, 1),
+              background 200ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+.chat-mode svg { width: 13px; height: 13px; }
+.chat-mode:hover { color: var(--text); border-color: var(--accent); }
+.chat-mode[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.chat-mode[aria-pressed="true"] svg { animation: chat-mode-glow 2.8s cubic-bezier(0.76, 0, 0.24, 1) infinite; }
+@keyframes chat-mode-glow {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+.chat-mode-hint { font-size: 11.5px; color: var(--text-secondary); opacity: 0.7; line-height: 1.5; }
+@media (max-width: 560px) {
+  .chat-mode-hint { display: none; }
+}
 .chat-voice {
   flex-shrink: 0;
   width: 38px;
@@ -2957,12 +3069,15 @@ button.stat {
 }
 @media (prefers-reduced-motion: reduce) {
   .chat-msg, .chat-voice.is-recording, .chat-bubble-ai p.is-typing::after, .chat-chunk.is-typing::after { animation: none; }
-  .chat-thinking-label { animation: none; background: none; -webkit-text-fill-color: var(--text-secondary); }
   .chat-thinking-orbit { animation: none; }
-  .chat-thinking-dots i { animation: none; transform: translate(0, -5.6px); }
-  .chat-thinking-dots i:nth-child(2) { transform: translate(4.9px, 2.8px); }
-  .chat-thinking-dots i:nth-child(3) { transform: translate(-4.9px, 2.8px); }
-  .chat-thinking-dots i span { animation: none; transform: scale(0.9); opacity: 0.8; }
+  .chat-thinking-dots i { animation: none; transform: translate(0, -4.4px); }
+  .chat-thinking-dots i:nth-child(2) { transform: translate(3.8px, 2.2px); }
+  .chat-thinking-dots i:nth-child(3) { transform: translate(-3.8px, 2.2px); }
+  .chat-thinking-dots i span { animation: none; transform: scale(0.95); opacity: 0.75; }
+  .cc-glyph { animation: cc-glyph-breathe 2s steps(1, end) infinite; }
+  .cc-chev { transition: none; }
+  .cc-step { animation: none; opacity: 1; transform: none; }
+  .cc-body { transition: none; }
   .chat-bubble-ai p.is-typing::after, .chat-chunk.is-typing::after { opacity: 0.35; }
 }
 

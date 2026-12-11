@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>流光实验室 · 动效审阅</title>
+<style>
+/* ============ 基础 ============ */
+:root {
+  --bg: #F7F5F2;
+  --bg-elevated: #FFFFFF;
+  --bg-sunken: #EFEBE5;
+  --text: #1A2332;
+  --sub: #7A808C;
+  --sub-soft: #A8ADB7;
+  --line: rgba(26, 35, 50, 0.10);
+  --line-strong: rgba(26, 35, 50, 0.18);
+  --accent: #2C4A8A;
+  --accent-soft: rgba(44, 74, 138, 0.12);
+  --accent-bright: #4A6DB5;
+  --clay: #C4693F;
+  --shadow: 0 1px 2px rgba(26,35,50,.04), 0 8px 28px rgba(26,35,50,.05);
+
+  --ease-out: cubic-bezier(.25,1,.5,1);
+  --ease-in-out: cubic-bezier(.76,0,.24,1);
+  --dur: 2400ms;
+  --spread: 35%;
+  --shimmer-color: var(--accent);
+}
+
+[data-theme="dark"] {
+  --bg: #0F141B;
+  --bg-elevated: #161D27;
+  --bg-sunken: #0B1016;
+  --text: #EDEAE2;
+  --sub: #9AA3AE;
+  --sub-soft: #626C79;
+  --line: rgba(237, 234, 226, 0.10);
+  --line-strong: rgba(237, 234, 226, 0.20);
+  --accent: #7A9BD1;
+  --accent-soft: rgba(122, 155, 209, 0.16);
+  --accent-bright: #A6BFE4;
+  --clay: #D9885A;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 32px rgba(0,0,0,.28);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  font-size: 14px;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+  transition: background 300ms var(--ease-out), color 300ms var(--ease-out);
+}
+
+.serif { font-family: "Songti SC", "Georgia", "Times New Roman", serif; }
+
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 28px 120px; }
+
+/* ============ 顶栏 ============ */
+.topbar {
+  position: sticky; top: 0; z-index: 50;
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  border-bottom: 1px solid var(--line);
+}
+.topbar-inner {
+  max-width: 1080px; margin: 0 auto; padding: 14px 28px;
+  display: flex; align-items: center; gap: 16px;
+}
+.brand { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--sub); }
+.brand b { color: var(--text); font-weight: 600; letter-spacing: .06em; }
+.spacer { flex: 1; }
+
+.btn-mini {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 32px; padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--sub);
+  font-size: 12.5px; cursor: pointer;
+  transition: color 160ms var(--ease-out), border-color 160ms var(--ease-out), background 160ms var(--ease-out);
+}
+.btn-mini:hover { color: var(--text); border-color: var(--accent); }
+.btn-mini.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+
+/* ============ 头部 ============ */
+.hero { padding: 72px 0 44px; }
+.hero h1 { font-size: clamp(30px, 4.2vw, 44px); line-height: 1.15; font-weight: 400; letter-spacing: -.01em; }
+.hero p { margin-top: 16px; max-width: 620px; color: var(--sub); font-size: 14.5px; }
+.hero .kicker { font-size: 11.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--sub-soft); margin-bottom: 18px; }
+
+/* ============ 控制条 ============ */
+.controls {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 22px;
+  padding: 16px 20px; margin-bottom: 34px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+.ctl { display: flex; align-items: center; gap: 10px; }
+.ctl > label { font-size: 12px; color: var(--sub); white-space: nowrap; }
+.ctl input[type="range"] {
+  -webkit-appearance: none; appearance: none;
+  width: 116px; height: 3px; border-radius: 3px;
+  background: var(--line-strong); outline: none;
+}
+.ctl input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--accent); cursor: pointer;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.ctl .val { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--text); min-width: 44px; }
+
+.seg { display: inline-flex; padding: 3px; background: var(--bg-sunken); border-radius: 10px; border: 1px solid var(--line); }
+.seg button {
+  border: 0; background: none; cursor: pointer;
+  padding: 5px 12px; border-radius: 7px;
+  font-size: 12px; color: var(--sub);
+  transition: color 160ms var(--ease-out), background 160ms var(--ease-out);
+}
+.seg button.on { background: var(--bg-elevated); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+
+/* ============ 方案卡片 ============ */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; }
+
+.card {
+  position: relative;
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 22px 22px 18px;
+  box-shadow: var(--shadow);
+  transition: border-color 240ms var(--ease-out), transform 240ms var(--ease-out);
+}
+.card:hover { border-color: var(--line-strong); transform: translateY(-2px); }
+.card.pick { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow); }
+
+.card-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+.card-idx { font-size: 11px; letter-spacing: .1em; color: var(--sub-soft); font-variant-numeric: tabular-nums; }
+.card-name { font-size: 14.5px; font-weight: 600; letter-spacing: -.005em; }
+.card-tag {
+  margin-left: auto; font-size: 10.5px; padding: 2px 8px; border-radius: 999px;
+  background: var(--bg-sunken); color: var(--sub); border: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.stage {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 96px; margin: 14px -22px;
+  background: var(--bg-sunken);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+}
+.stage-inner { display: flex; align-items: center; gap: 10px; padding: 0 18px; }
+
+.card-desc { font-size: 12.5px; color: var(--sub); line-height: 1.65; min-height: 42px; }
+.card-foot { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.card-foot .note { font-size: 11px; color: var(--sub-soft); }
+.card-foot .btn-mini { margin-left: auto; height: 28px; font-size: 11.5px; padding: 0 10px; }
+
+/* ============ 变体 1：现状 mask ============ */
+.v-mask {
+  position: relative; display: inline-block;
+  font-size: 14px; letter-spacing: .02em; color: var(--sub);
+}
+.v-mask::after {
+  content: attr(data-text);
+  position: absolute; inset: 0;
+  color: var(--shimmer-color);
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, transparent 32%, #000 50%, transparent 68%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, transparent 32%, #000 50%, transparent 68%, transparent 100%);
+  -webkit-mask-size: 240% 100%; mask-size: 240% 100%;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  animation: sweepA 1.9s linear infinite;
+}
+@keyframes sweepA {
+  from { -webkit-mask-position: 170% 0; mask-position: 170% 0; }
+  to   { -webkit-mask-position: -70% 0; mask-position: -70% 0; }
+}
+
+/* ============ 变体 2：窄光带 background-clip ============ */
+.v-clip {
+  display: inline-block; font-size: 14px; letter-spacing: .02em;
+  background: linear-gradient(90deg,
+    var(--sub) 0%,
+    var(--sub) calc(50% - var(--spread)),
+    var(--shimmer-color) 50%,
+    var(--sub) calc(50% + var(--spread)),
+    var(--sub) 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+  animation: shineB var(--dur) ease-in-out infinite;
+}
+@keyframes shineB {
+  from { background-position: 180% 0; }
+  to   { background-position: -80% 0; }
+}
+
+/* ============ 变体 3：宽软光带（双色） ============ */
+.v-soft {
+  display: inline-block; font-size: 14px; letter-spacing: .02em;
+  background: linear-gradient(90deg,
+    var(--sub) 0%,
+    var(--sub) calc(50% - var(--spread) * 1.6),
+    var(--accent-bright) calc(50% - var(--spread) * .5),
+    var(--shimmer-color) 50%,
+    var(--accent-bright) calc(50% + var(--spread) * .5),
+    var(--sub) calc(50% + var(--spread) * 1.6),
+    var(--sub) 100%);
+  background-size: 260% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+  animation: shineB calc(var(--dur) * 1.3) ease-in-out infinite;
+}
+
+/* ============ 变体 4：往复呼吸流光 ============ */
+.v-breathe {
+  display: inline-block; font-size: 14px; letter-spacing: .02em;
+  background: linear-gradient(90deg,
+    var(--sub) 0%,
+    var(--sub) calc(50% - var(--spread)),
+    var(--shimmer-color) 50%,
+    var(--sub) calc(50% + var(--spread)),
+    var(--sub) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+  animation: shineD calc(var(--dur) * 1.6) var(--ease-in-out) infinite alternate;
+}
+@keyframes shineD {
+  from { background-position: 115% 0; }
+  to   { background-position: -15% 0; }
+}
+
+/* ============ 变体 5：字符波纹 ============ */
+.v-wave { display: inline-flex; font-size: 14px; letter-spacing: .02em; }
+.v-wave span {
+  display: inline-block; color: var(--sub); white-space: pre;
+  animation: waveE calc(var(--dur) * 1.05) ease-in-out infinite;
+  animation-delay: calc(var(--i) * 55ms);
+}
+@keyframes waveE {
+  0%, 62%, 100% { color: var(--sub); }
+  30% { color: var(--shimmer-color); }
+}
+
+/* ============ 变体 6：光晕呼吸 ============ */
+.v-glow {
+  display: inline-block; font-size: 14px; letter-spacing: .02em;
+  color: var(--sub);
+  animation: glowF calc(var(--dur) * 1.15) var(--ease-in-out) infinite;
+}
+@keyframes glowF {
+  0%, 100% { color: var(--sub); text-shadow: 0 0 0 transparent; }
+  50%      { color: var(--text); text-shadow: 0 0 14px var(--accent-soft), 0 0 4px var(--accent-soft); }
+}
+
+/* ============ 变体 7：Claude 三点 ============ */
+.v-dots { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: var(--sub); }
+.v-dots i { display: inline-flex; gap: 3.5px; align-items: flex-end; height: 10px; }
+.v-dots i b {
+  width: 3px; height: 3px; border-radius: 50%;
+  background: var(--clay);
+  animation: dotWave 1.9s cubic-bezier(.4,0,.2,1) infinite;
+}
+.v-dots i b:nth-child(1) { animation-delay: 0s; }
+.v-dots i b:nth-child(2) { animation-delay: .15s; }
+.v-dots i b:nth-child(3) { animation-delay: .3s; }
+@keyframes dotWave {
+  0%, 8%    { opacity: 0; transform: translateY(2px); }
+  22%       { opacity: 1; transform: translateY(-2.5px); }
+  36%, 70%  { opacity: 1; transform: translateY(0); }
+  90%, 100% { opacity: 0; transform: translateY(0); }
+}
+
+/* ============ 分节标题 ============ */
+.section { margin-top: 88px; }
+.section-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 8px; }
+.section-head h2 { font-size: 23px; font-weight: 400; letter-spacing: -.01em; }
+.section-head .num { font-size: 11px; letter-spacing: .14em; color: var(--sub-soft); }
+.section-sub { color: var(--sub); font-size: 13.5px; max-width: 700px; margin-bottom: 28px; }
+
+/* ============ 深度思考区 ============ */
+.think-demo {
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 26px;
+  box-shadow: var(--shadow);
+}
+
+.toggle-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 26px; }
+.toggle-item { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.toggle-item .cap { font-size: 11px; color: var(--sub-soft); letter-spacing: .04em; padding-left: 2px; }
+
+/* 切换按钮 A：胶囊 */
+.tg-pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 34px; padding: 0 14px;
+  border: 1px solid var(--line-strong); border-radius: 999px;
+  background: var(--bg); color: var(--sub);
+  font-size: 12.5px; cursor: pointer;
+  transition: color 200ms var(--ease-out), border-color 200ms var(--ease-out),
+              background 200ms var(--ease-out), box-shadow 200ms var(--ease-out);
+}
+.tg-pill svg { width: 14px; height: 14px; }
+.tg-pill:hover { border-color: var(--accent); color: var(--text); }
+.tg-pill[aria-pressed="true"] {
+  color: var(--accent); border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 3px var(--accent-soft), inset 0 0 12px rgba(122,155,209,.10);
+}
+
+/* 切换按钮 B：图标环 */
+.tg-icon {
+  position: relative; width: 34px; height: 34px;
+  display: inline-grid; place-items: center;
+  border: 1px solid var(--line-strong); border-radius: 50%;
+  background: var(--bg); color: var(--sub); cursor: pointer;
+  transition: color 200ms var(--ease-out), border-color 200ms var(--ease-out), background 200ms var(--ease-out);
+}
+.tg-icon svg { width: 15px; height: 15px; }
+.tg-icon[aria-pressed="true"] {
+  color: var(--accent); border-color: var(--accent); background: var(--accent-soft);
+}
+.tg-icon[aria-pressed="true"]::after {
+  content: ""; position: absolute; inset: -1px; border-radius: 50%;
+  border: 1px solid var(--accent);
+  animation: ringPulse 2.4s var(--ease-out) infinite;
+}
+@keyframes ringPulse {
+  0%   { opacity: .7; transform: scale(1); }
+  70%  { opacity: 0;  transform: scale(1.42); }
+  100% { opacity: 0;  transform: scale(1.42); }
+}
+
+/* 切换按钮 C：分段 */
+.tg-seg {
+  display: inline-flex; padding: 3px; border-radius: 999px;
+  background: var(--bg-sunken); border: 1px solid var(--line);
+}
+.tg-seg button {
+  border: 0; background: none; cursor: pointer;
+  padding: 5px 13px; border-radius: 999px;
+  font-size: 12px; color: var(--sub);
+  transition: color 200ms var(--ease-out), background 200ms var(--ease-out), box-shadow 200ms var(--ease-out);
+}
+.tg-seg button.on {
+  background: var(--bg-elevated); color: var(--accent);
+  box-shadow: 0 1px 4px rgba(0,0,0,.08);
+}
+
+/* 对话区 */
+.chat {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+  padding: 22px;
+  min-height: 300px;
+}
+.msg { margin-bottom: 20px; }
+.msg-user { display: flex; justify-content: flex-end; }
+.msg-user .bubble {
+  max-width: 78%;
+  background: var(--accent);
+  color: #fff;
+  padding: 10px 15px; border-radius: 14px 14px 3px 14px;
+  font-size: 13.5px; line-height: 1.6;
+}
+[data-theme="dark"] .msg-user .bubble { color: #0F141B; background: var(--accent); }
+
+.msg-ai .ai-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.avatar {
+  width: 24px; height: 24px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--bg-sunken); border: 1px solid var(--line);
+  color: var(--sub); font-size: 10px; letter-spacing: .04em;
+}
+
+/* 思考面板 */
+.think-block {
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg-sunken) 70%, transparent);
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+.think-block.is-open { border-style: solid; border-color: var(--line); }
+
+.think-head {
+  display: flex; align-items: center; gap: 9px;
+  width: 100%; padding: 10px 14px;
+  background: none; border: 0; cursor: pointer;
+  text-align: left; color: var(--sub);
+  font-size: 12.5px; letter-spacing: .01em;
+  transition: color 200ms var(--ease-out);
+}
+.think-head:hover { color: var(--text); }
+.think-head .brain { width: 14px; height: 14px; flex-shrink: 0; color: var(--clay); }
+.think-head .label { flex: 1; }
+.think-head .chev {
+  width: 13px; height: 13px;
+  transition: transform 260ms var(--ease-out);
+}
+.think-block.is-open .chev { transform: rotate(180deg); }
+
+/* 思考中的文字微光（复用变体 2 思路） */
+.think-label-live {
+  background: linear-gradient(90deg,
+    var(--sub) 0%, var(--sub) 34%,
+    var(--accent) 50%,
+    var(--sub) 66%, var(--sub) 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+  animation: shineB 2.2s ease-in-out infinite;
+}
+
+/* 时长 */
+.think-time { font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--sub-soft); }
+
+/* 内容抽屉 */
+.think-body {
+  display: grid; grid-template-rows: 0fr;
+  transition: grid-template-rows 300ms var(--ease-out);
+}
+.think-block.is-open .think-body { grid-template-rows: 1fr; }
+.think-body > div { overflow: hidden; }
+.think-inner { padding: 2px 14px 14px 36px; }
+
+.step {
+  position: relative;
+  padding: 5px 0 5px 16px;
+  font-size: 12.5px; line-height: 1.7;
+  color: var(--sub);
+  opacity: 0; transform: translateY(4px);
+  animation: stepIn 380ms var(--ease-out) forwards;
+}
+@keyframes stepIn { to { opacity: 1; transform: none; } }
+.step::before {
+  content: ""; position: absolute; left: 0; top: 13px;
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--sub-soft);
+  transition: background 300ms var(--ease-out);
+}
+.step::after {
+  content: ""; position: absolute; left: 2px; top: 22px; bottom: -3px;
+  width: 1px; background: var(--line);
+}
+.step:last-child::after { display: none; }
+.step.done::before { background: var(--accent); }
+.step.active::before {
+  background: var(--clay);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--clay) 18%, transparent);
+  animation: stepPulse 1.6s var(--ease-in-out) infinite;
+}
+@keyframes stepPulse {
+  0%,100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--clay) 12%, transparent); }
+  50%     { box-shadow: 0 0 0 5px color-mix(in srgb, var(--clay) 6%, transparent); }
+}
+.step .sk { color: var(--text); }
+
+/* 回答 */
+.answer { font-size: 13.5px; line-height: 1.8; color: var(--text); }
+.answer p + p { margin-top: 10px; }
+
+.think-actions { display: flex; gap: 10px; margin-top: 22px; align-items: center; }
+.think-actions .hint { font-size: 11.5px; color: var(--sub-soft); margin-left: auto; }
+
+/* ============ 推荐 ============ */
+.rec {
+  margin-top: 20px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;
+}
+.rec-card {
+  padding: 20px; border-radius: 14px;
+  background: var(--bg-elevated); border: 1px solid var(--line);
+}
+.rec-card h3 { font-size: 13.5px; font-weight: 600; margin-bottom: 8px; }
+.rec-card p { font-size: 12.5px; color: var(--sub); }
+.rec-card .tag {
+  display: inline-block; font-size: 10.5px; letter-spacing: .06em;
+  padding: 2px 8px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent); margin-bottom: 10px;
+}
+
+/* ============ 减少动效 ============ */
+body.reduce-motion *,
+body.reduce-motion *::before,
+body.reduce-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+body.reduce-motion .v-clip,
+body.reduce-motion .v-soft,
+body.reduce-motion .v-breathe {
+  background: none; -webkit-text-fill-color: var(--sub); color: var(--sub);
+}
+body.reduce-motion .v-mask::after { display: none; }
+body.reduce-motion .v-wave span { color: var(--sub); }
+
+/* ============ 响应式 ============ */
+@media (max-width: 640px) {
+  .wrap { padding: 0 18px 80px; }
+  .topbar-inner { padding: 12px 18px; }
+  .hero { padding: 48px 0 32px; }
+  .grid { grid-template-columns: 1fr; }
+  .controls { gap: 16px; padding: 14px 16px; }
+  .think-demo { padding: 18px; }
+  .chat { padding: 16px; }
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-inner">
+    <div class="brand"><b>流光实验室</b> · motion review</div>
+    <div class="spacer"></div>
+    <button class="btn-mini" id="motionBtn" aria-pressed="false">减少动效</button>
+    <button class="btn-mini" id="themeBtn">深色</button>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <header class="hero">
+    <div class="kicker">Part 01 / 字体动效</div>
+    <h1 class="serif">让"正在思考"看起来<br>像在思考，而不是在加载。</h1>
+    <p>下面 7 个方案都是纯 CSS，没有 JS 逐帧计算。你可以拖动参数实时对比，也可以点每张卡片右下角的「复制 CSS」直接拿走。先挑一个你看着舒服的，再决定要不要上。</p>
+  </header>
+
+  <div class="controls">
+    <div class="ctl">
+      <label>周期</label>
+      <input type="range" id="durRange" min="1200" max="5200" step="100" value="2400">
+      <span class="val" id="durVal">2.4s</span>
+    </div>
+    <div class="ctl">
+      <label>光带宽度</label>
+      <input type="range" id="spreadRange" min="10" max="50" step="1" value="35">
+      <span class="val" id="spreadVal">35%</span>
+    </div>
+    <div class="ctl">
+      <label>高光色</label>
+      <div class="seg" id="colorSeg">
+        <button data-color="accent" class="on">主题蓝</button>
+        <button data-color="clay">陶土</button>
+        <button data-color="text">中性</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid" id="grid">
+
+    <!-- 1 现状 -->
+    <article class="card" data-variant="mask">
+      <div class="card-head">
+        <span class="card-idx">01</span>
+        <span class="card-name">现状 · 遮罩扫光</span>
+        <span class="card-tag">在用</span>
+      </div>
+      <div class="stage"><div class="stage-inner">
+        <span class="v-mask" data-text="AI 正在思考"></span>
+      </div></div>
+      <p class="card-desc">用伪元素叠一层彩色文字，再用 mask 开一个窗口扫过去。两套文字图层 + 合成层，光带边缘偏硬，方向固定。</p>
+      <div class="card-foot">
+        <span class="note">开销偏高 · 边缘生硬</span>
+        <button class="btn-mini copy-btn" data-copy="mask">复制 CSS</button>
+      </div>
+    </article>
+
+    <!-- 2 窄光带 -->
+    <article class="card" data-variant="clip">
+      <div class="card-head">
+        <span class="card-idx">02</span>
+        <span class="card-name">窄光带 · background-clip</span>
+        <span class="card-tag">当前改法</span>
+      </div>
+      <div class="stage"><div class="stage-inner">
+        <span class="v-clip">AI 正在思考</span>
+      </div></div>
+      <p class="card-desc">单层文字，渐变直接裁进字形。比 mask 少一层，颜色过渡更自然。但光带窄的时候会有点像进度条在跑。</p>
+      <div class="card-foot">
+        <span class="note">开销低 · 略像加载条</span>
+        <button class="btn-mini copy-btn" data-copy="clip">复制 CSS</button>
+      </div>
+    </article>
+
+    <!-- 3 宽软光带 -->
+    <article class="card" data-variant="soft">
+      <div class="card-head">
+        <span class="card-idx">03</span>
+        <span class="card-name">宽软光带 · 双色</span>
+        <span class="card-tag">推荐</span>
+      </div>
+      <div class="stage"><div class="stage-inner">
+        <span class="v-soft">AI 正在思考</span>
+      </div></div>
+      <p class="card-desc">把高光拉宽、中间叠一档亮色，速度再放慢 30%。看起来是"字在呼吸"，不是"条在扫"。和你站点的克制气质最搭。</p>
+      <div class="card-foot">
+        <span class="note">开销低 · 气质最稳</span>
+        <button class="btn-mini copy-btn" data-copy="soft">复制 CSS</button>
+      </div>
+    </article>
+
+    <!-- 4 往复 -->
+    <article class="card" data-variant="breathe">
+      <div class="card-head">
+        <span class="card-idx">04</span>
+        <span class="card-name">往复流光 · alternate</span>
+        <span class="card-tag">更柔</span>
+      </div>
+      <div class="stage"><div class="stage-inner">
+        <span class="v-breathe">AI 正在思考</span>
+      </div></div>
+      <p class="card-desc">用 alternate 让高光来回走，而不是每次都从右边重新进。没有"重启感"，但周期长了会显得有点慢。</p>
+      <div class="card-foot">
+        <span class="note">开销低 · 无重启感</span>
+        <button class="btn-mini copy-btn" data-copy="breathe">复制 CSS</button>
+      </div>
+    </article>
+
+    <!-- 5 字符波纹 -->
+    <article class="card" data-variant="wave">
+      <div class="card-head">
+        <span class="card-idx">05</span>
+        <span class="card-name">字符波纹 · stagger</span>
+        <span class="card-tag">个性</span>
+      </div>
+      <div class="stage"><div class="stage-inner">
+        <span class="v-wave" id="waveHost"></span>
+      </div></div>
+      <p class="card-desc">每个字带一点延迟亮起，像光从左往右淌过去。视觉记忆点最强，但逐字动画在长句上开销会涨。</p>
+      <div class="card-foot">
+        <span class="note">开销中 · 需限制字数</span>
+        <button class="btn-mini copy-btn" data-copy="wave">复制 CSS</button>
+      </div>
+    </article>
+
+    <!-- 6 光晕 -->
+    <article class="card" data-variant="glow">
+      <div class="card-head">
+        <span class="card-idx">06</span>
+        <span class="card-name">光晕呼吸 · text-shadow</span>
+        <span class="card-tag">最省</span>
+      </div>
+      <div class="stage"><div class="stage-inner">
+        <span class="v-glow">AI 正在思考</span>
+      </div></div>
+      <p class="card-desc">不扫光，只让文字和它周围的光一起明暗呼吸。最安静，也最省性能，适合"思考"这种不该抢注意力的状态。</p>
+      <div class="card-foot">
+        <span class="note">开销最低 · 最安静</span>
+        <button class="btn-mini copy-btn" data-copy="glow">复制 CSS</button>
+      </div>
+    </article>
+
+    <!-- 7 三点 -->
+    <article class="card" data-variant="dots">
+      <div class="card-head">
+        <span class="card-idx">07</span>
+        <span class="card-name">经典三点 · Claude 节奏</span>
+        <span class="card-tag">通用</span>
+      </div>
+      <div class="stage"><div class="stage-inner">
+        <span class="v-dots">AI 正在思考<i><b></b><b></b><b></b></i></span>
+      </div></div>
+      <p class="card-desc">Claude 官方用的三点波浪：1.9s 周期、0.15s 错峰、3px 小圆点。不依赖文字本身，任何语言、任何字号都稳。</p>
+      <div class="card-foot">
+        <span class="note">开销极低 · 兼容最好</span>
+        <button class="btn-mini copy-btn" data-copy="dots">复制 CSS</button>
+      </div>
+    </article>
+
+  </div>
+
+  <!-- ================= 深度思考 ================= -->
+  <section class="section">
+    <div class="section-head">
+      <span class="num">PART 02</span>
+      <h2 class="serif">深度思考：按钮、过程、收尾</h2>
+    </div>
+    <p class="section-sub">现在主流做法是三段式：一个开关告诉你"这次会想得久一点"，一个可折叠的过程块让你看见它在想什么，答完之后自动收起来只留一句"思考了 X 秒"。下面是完整可点的原型。</p>
+
+    <div class="think-demo">
+
+      <!-- 三种按钮 -->
+      <div class="toggle-row">
+        <div class="toggle-item">
+          <span class="cap">A · 胶囊（信息最清楚）</span>
+          <button class="tg-pill" id="tgA" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a4 4 0 0 1 4 4c0 1.2-.5 2.2-1.3 3 .9.7 1.3 1.8 1.3 3a4 4 0 0 1-8 0c0-1.2.4-2.3 1.3-3A4.1 4.1 0 0 1 8 7a4 4 0 0 1 4-4Z"/><path d="M12 3v16"/></svg>
+            <span>深度思考</span>
+          </button>
+        </div>
+        <div class="toggle-item">
+          <span class="cap">B · 图标环（最轻）</span>
+          <button class="tg-icon" id="tgB" aria-pressed="false" aria-label="深度思考">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a4 4 0 0 1 4 4c0 1.2-.5 2.2-1.3 3 .9.7 1.3 1.8 1.3 3a4 4 0 0 1-8 0c0-1.2.4-2.3 1.3-3A4.1 4.1 0 0 1 8 7a4 4 0 0 1 4-4Z"/><path d="M12 3v16"/></svg>
+          </button>
+        </div>
+        <div class="toggle-item">
+          <span class="cap">C · 分段（可做三档）</span>
+          <div class="tg-seg" id="tgC">
+            <button data-mode="fast">快速</button>
+            <button data-mode="deep" class="on">深度</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 对话 -->
+      <div class="chat">
+        <div class="msg msg-user">
+          <div class="bubble">你这个主页的技术栈和部署方式是什么？</div>
+        </div>
+
+        <div class="msg msg-ai">
+          <div class="ai-head">
+            <span class="avatar">NL</span>
+            <span style="font-size:12px;color:var(--sub)">数字分身</span>
+          </div>
+
+          <!-- 思考块 -->
+          <div class="think-block" id="thinkBlock">
+            <button class="think-head" id="thinkHead" aria-expanded="false">
+              <svg class="brain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a4 4 0 0 1 4 4c0 1.2-.5 2.2-1.3 3 .9.7 1.3 1.8 1.3 3a4 4 0 0 1-8 0c0-1.2.4-2.3 1.3-3A4.1 4.1 0 0 1 8 7a4 4 0 0 1 4-4Z"/><path d="M12 3v16"/></svg>
+              <span class="label" id="thinkLabel">深度思考中</span>
+              <span class="think-time" id="thinkTime">0.0s</span>
+              <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="think-body">
+              <div>
+                <div class="think-inner" id="thinkInner"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="answer" id="answer" style="opacity:0;transform:translateY(5px);transition:opacity 320ms var(--ease-out),transform 320ms var(--ease-out)">
+            <p>静态站点，原生 HTML/CSS/JS，没有构建步骤。前端托管在 Cloudflare Pages，推送即部署；数字分身跑在 Supabase Edge Functions 上，知识库以 prompt 常量形式维护。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="think-actions">
+        <button class="btn-mini" id="replayBtn">重播思考</button>
+        <button class="btn-mini" id="toggleFold">展开 / 收起</button>
+        <span class="hint">思考过程默认在流式时展开，结束后自动收起</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 建议 ================= -->
+  <section class="section">
+    <div class="section-head">
+      <span class="num">PART 03</span>
+      <h2 class="serif">我的建议</h2>
+    </div>
+    <p class="section-sub">如果只选一套，我会这样配。理由都写在卡片里，你可以逐条否掉。</p>
+
+    <div class="rec">
+      <div class="rec-card">
+        <span class="tag">字体</span>
+        <h3>03 宽软光带</h3>
+        <p>已经是你现有代码的升级版，只改渐变停靠点和时长，不新增结构。比 02 更不像进度条，比 05 更省性能。</p>
+      </div>
+      <div class="rec-card">
+        <span class="tag">状态</span>
+        <h3>07 三点 + 03 文字</h3>
+        <p>三点负责"活着"的信号，文字流光负责"在想"的语气。两者叠在一起，比单独扫光更可靠，也更像成熟产品。</p>
+      </div>
+      <div class="rec-card">
+        <span class="tag">思考</span>
+        <h3>胶囊按钮 + 折叠过程</h3>
+        <p>按钮用 A 胶囊，文案明确；过程块流式展开、结束后 400ms 自动收起，标题变成"思考了 4.2 秒"。这是 ChatGPT / Claude 都在用的稳定套路。</p>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var body = document.body;
+
+  /* ---------- 主题 ---------- */
+  var themeBtn = document.getElementById('themeBtn');
+  themeBtn.addEventListener('click', function () {
+    var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    themeBtn.textContent = next === 'dark' ? '浅色' : '深色';
+  });
+
+  /* ---------- 减少动效 ---------- */
+  var motionBtn = document.getElementById('motionBtn');
+  motionBtn.addEventListener('click', function () {
+    var on = body.classList.toggle('reduce-motion');
+    motionBtn.classList.toggle('on', on);
+    motionBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+
+  /* ---------- 参数 ---------- */
+  var durRange = document.getElementById('durRange');
+  var durVal = document.getElementById('durVal');
+  var spreadRange = document.getElementById('spreadRange');
+  var spreadVal = document.getElementById('spreadVal');
+
+  function applyDur() {
+    var ms = +durRange.value;
+    document.documentElement.style.setProperty('--dur', ms + 'ms');
+    durVal.textContent = (ms / 1000).toFixed(1) + 's';
+  }
+  function applySpread() {
+    var v = +spreadRange.value;
+    document.documentElement.style.setProperty('--spread', v + '%');
+    spreadVal.textContent = v + '%';
+  }
+  durRange.addEventListener('input', applyDur);
+  spreadRange.addEventListener('input', applySpread);
+  applyDur(); applySpread();
+
+  /* ---------- 高光色 ---------- */
+  var colorSeg = document.getElementById('colorSeg');
+  var palette = {
+    accent: { s: 'var(--accent)', b: 'var(--accent-bright)' },
+    clay:   { s: 'var(--clay)',   b: 'var(--clay)' },
+    text:   { s: 'var(--text)',   b: 'var(--sub)' }
+  };
+  colorSeg.addEventListener('click', function (e) {
+    var btn = e.target.closest('button');
+    if (!btn) return;
+    [].forEach.call(colorSeg.children, function (b) { b.classList.remove('on'); });
+    btn.classList.add('on');
+    var p = palette[btn.dataset.color];
+    document.documentElement.style.setProperty('--shimmer-color', p.s);
+    document.documentElement.style.setProperty('--accent-bright', btn.dataset.color === 'accent' ? '#4A6DB5' : p.b);
+  });
+
+  /* ---------- 字符波纹 ---------- */
+  var waveHost = document.getElementById('waveHost');
+  var waveText = 'AI 正在思考';
+  waveText.split('').forEach(function (ch, i) {
+    var s = document.createElement('span');
+    s.textContent = ch === ' ' ? '\u00A0' : ch;
+    s.style.setProperty('--i', i);
+    waveHost.appendChild(s);
+  });
+
+  /* ---------- 复制 CSS ---------- */
+  var snippets = {
+    mask: '.thinking { position:relative; color:var(--sub); }\n.thinking::after {\n  content:attr(data-text); position:absolute; inset:0;\n  color:var(--accent); pointer-events:none;\n  -webkit-mask-image:linear-gradient(90deg,transparent 32%,#000 50%,transparent 68%);\n  mask-image:linear-gradient(90deg,transparent 32%,#000 50%,transparent 68%);\n  -webkit-mask-size:240% 100%; mask-size:240% 100%;\n  animation:sweep 1.9s linear infinite;\n}\n@keyframes sweep {\n  from{-webkit-mask-position:170% 0;mask-position:170% 0}\n  to{-webkit-mask-position:-70% 0;mask-position:-70% 0}\n}',
+    clip: '.thinking {\n  background:linear-gradient(90deg,var(--sub) 0%,var(--sub) 35%,var(--accent) 50%,var(--sub) 65%,var(--sub) 100%);\n  background-size:220% 100%;\n  -webkit-background-clip:text; background-clip:text;\n  -webkit-text-fill-color:transparent; color:transparent;\n  animation:shine 2.4s ease-in-out infinite;\n}\n@keyframes shine {\n  from{background-position:180% 0}\n  to{background-position:-80% 0}\n}',
+    soft: '.thinking {\n  background:linear-gradient(90deg,\n    var(--sub) 0%, var(--sub) 22%,\n    var(--accent-bright) 42%, var(--accent) 50%, var(--accent-bright) 58%,\n    var(--sub) 78%, var(--sub) 100%);\n  background-size:260% 100%;\n  -webkit-background-clip:text; background-clip:text;\n  -webkit-text-fill-color:transparent; color:transparent;\n  animation:shine 3.1s ease-in-out infinite;\n}\n@keyframes shine {\n  from{background-position:180% 0}\n  to{background-position:-80% 0}\n}',
+    breathe: '.thinking {\n  background:linear-gradient(90deg,var(--sub) 0%,var(--sub) 35%,var(--accent) 50%,var(--sub) 65%,var(--sub) 100%);\n  background-size:200% 100%;\n  -webkit-background-clip:text; background-clip:text;\n  -webkit-text-fill-color:transparent; color:transparent;\n  animation:shine 3.8s cubic-bezier(.76,0,.24,1) infinite alternate;\n}\n@keyframes shine {\n  from{background-position:115% 0}\n  to{background-position:-15% 0}\n}',
+    wave: '.thinking span {\n  display:inline-block;\n  animation:wave 2.5s ease-in-out infinite;\n  animation-delay:calc(var(--i) * 55ms);\n}\n@keyframes wave {\n  0%,62%,100%{color:var(--sub)}\n  30%{color:var(--accent)}\n}',
+    glow: '.thinking {\n  animation:glow 2.8s cubic-bezier(.76,0,.24,1) infinite;\n}\n@keyframes glow {\n  0%,100%{color:var(--sub);text-shadow:0 0 0 transparent}\n  50%{color:var(--text);text-shadow:0 0 14px var(--accent-soft)}\n}',
+    dots: '.dots { display:inline-flex; gap:3.5px; }\n.dots b {\n  width:3px;height:3px;border-radius:50%;background:var(--clay);\n  animation:wave 1.9s cubic-bezier(.4,0,.2,1) infinite;\n}\n.dots b:nth-child(2){animation-delay:.15s}\n.dots b:nth-child(3){animation-delay:.3s}\n@keyframes wave {\n  0%,8%{opacity:0;transform:translateY(2px)}\n  22%{opacity:1;transform:translateY(-2.5px)}\n  36%,70%{opacity:1;transform:translateY(0)}\n  90%,100%{opacity:0;transform:translateY(0)}\n}'
+  };
+
+  document.querySelectorAll('.copy-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var key = btn.dataset.copy;
+      var text = snippets[key] || '';
+      var done = function () {
+        var old = btn.textContent;
+        btn.textContent = '已复制';
+        setTimeout(function () { btn.textContent = old; }, 1400);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(function () { fallback(text, done); });
+      } else {
+        fallback(text, done);
+      }
+    });
+  });
+
+  function fallback(text, done) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+
+  /* ---------- 卡片选中 ---------- */
+  document.querySelectorAll('.card').forEach(function (card) {
+    card.addEventListener('click', function (e) {
+      if (e.target.closest('.copy-btn')) return;
+      var was = card.classList.contains('pick');
+      document.querySelectorAll('.card').forEach(function (c) { c.classList.remove('pick'); });
+      if (!was) card.classList.add('pick');
+    });
+  });
+
+  /* ---------- 深度思考开关 ---------- */
+  var tgA = document.getElementById('tgA');
+  var tgB = document.getElementById('tgB');
+  var tgC = document.getElementById('tgC');
+  var deepOn = true;
+
+  function setDeep(on) {
+    deepOn = on;
+    tgA.setAttribute('aria-pressed', on ? 'true' : 'false');
+    tgB.setAttribute('aria-pressed', on ? 'true' : 'false');
+    [].forEach.call(tgC.children, function (b) {
+      b.classList.toggle('on', on ? b.dataset.mode === 'deep' : b.dataset.mode === 'fast');
+    });
+  }
+  tgA.addEventListener('click', function () { setDeep(!deepOn); });
+  tgB.addEventListener('click', function () { setDeep(!deepOn); });
+  tgC.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    setDeep(b.dataset.mode === 'deep');
+  });
+  setDeep(true);
+
+  /* ---------- 思考过程演示 ---------- */
+  var STEPS = [
+    '拆解问题：用户在问技术栈与部署链路',
+    '检索知识库：静态站点 / Cloudflare Pages / Supabase',
+    '核对邮箱与项目列表是否为最新版本',
+    '组织回答：先结论，再补部署细节'
+  ];
+
+  var block = document.getElementById('thinkBlock');
+  var head = document.getElementById('thinkHead');
+  var label = document.getElementById('thinkLabel');
+  var timeEl = document.getElementById('thinkTime');
+  var inner = document.getElementById('thinkInner');
+  var answer = document.getElementById('answer');
+
+  var timer = null, stepTimer = null, foldTimer = null, t0 = 0, running = false;
+
+  function resetThink() {
+    clearInterval(timer); clearTimeout(stepTimer); clearTimeout(foldTimer);
+    running = false;
+    inner.innerHTML = '';
+    label.textContent = '深度思考中';
+    label.classList.add('think-label-live');
+    timeEl.textContent = '0.0s';
+    answer.style.opacity = '0';
+    answer.style.transform = 'translateY(5px)';
+    block.classList.add('is-open');
+    head.setAttribute('aria-expanded', 'true');
+  }
+
+  function startThink() {
+    resetThink();
+    running = true;
+    t0 = performance.now();
+
+    timer = setInterval(function () {
+      timeEl.textContent = ((performance.now() - t0) / 1000).toFixed(1) + 's';
+    }, 100);
+
+    var i = 0;
+    function next() {
+      if (i >= STEPS.length) {
+        finishThink();
+        return;
+      }
+      var prev = inner.querySelector('.step.active');
+      if (prev) {
+        prev.classList.remove('active');
+        prev.classList.add('done');
+      }
+      var el = document.createElement('div');
+      el.className = 'step active';
+      el.innerHTML = STEPS[i];
+      inner.appendChild(el);
+      i++;
+      stepTimer = setTimeout(next, 820 + Math.random() * 220);
+    }
+    stepTimer = setTimeout(next, 300);
+  }
+
+  function finishThink() {
+    running = false;
+    clearInterval(timer);
+    var active = inner.querySelector('.step.active');
+    if (active) { active.classList.remove('active'); active.classList.add('done'); }
+
+    var secs = ((performance.now() - t0) / 1000).toFixed(1);
+    timeEl.textContent = secs + 's';
+    label.classList.remove('think-label-live');
+    label.textContent = '已思考 ' + secs + ' 秒';
+
+    setTimeout(function () {
+      answer.style.opacity = '1';
+      answer.style.transform = 'none';
+    }, 160);
+
+    /* 结束后 900ms 自动收起 */
+    foldTimer = setTimeout(function () {
+      block.classList.remove('is-open');
+      head.setAttribute('aria-expanded', 'false');
+    }, 900);
+  }
+
+  head.addEventListener('click', function () {
+    var open = block.classList.toggle('is-open');
+    head.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+
+  document.getElementById('replayBtn').addEventListener('click', startThink);
+  document.getElementById('toggleFold').addEventListener('click', function () {
+    var open = block.classList.toggle('is-open');
+    head.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+
+  /* 首屏自动演示一次 */
+  setTimeout(startThink, 700);
+})();
+</script>
+</body>
+</html>

@@ -54,6 +54,75 @@ function withinRateLimit(req: Request): boolean {
 }
 
 type HistoryItem = { role: "user" | "assistant"; content: string };
+type ModelMessage = { content?: string; reasoning_content?: string; reasoning?: string };
+
+/**
+ * 把模型返回的 reasoning 原文切成适合逐条展示的短句。
+ * 先按换行/编号切，再按句末标点切；单句过长时按逗号再切一刀。
+ * 目标：每步 18—54 字，最多 5 步。
+ */
+function toThinkingSteps(text: string): string[] {
+  if (!text) return [];
+  const cleaned = text.replace(/\r/g, "").replace(/[ \t]+\n/g, "\n").trim();
+  if (!cleaned) return [];
+
+  const lines = cleaned
+    .split(/\n+/)
+    .map((line) => line.replace(/^\s*(?:[-*•]\s+|\d{1,2}[.)、]\s*)/, "").trim())
+    .filter((line) => line.length > 0);
+
+  // 按句末标点再切
+  const sentences: string[] = [];
+  for (const line of lines) {
+    const parts = line.split(/(?<=[。！？；.!?;])\s*/u).map((p) => p.trim()).filter(Boolean);
+    for (const part of parts) sentences.push(part);
+  }
+
+  // 过长的句子按逗号切成两段，避免一条塞满
+  const fine: string[] = [];
+  for (const sentence of sentences) {
+    if (sentence.length <= 54) {
+      fine.push(sentence);
+      continue;
+    }
+    const pieces = sentence.split(/(?<=[，、,])\s*/u).filter(Boolean);
+    let buffer = "";
+    for (const piece of pieces) {
+      if (buffer && (buffer + piece).length > 54) {
+        fine.push(buffer);
+        buffer = piece;
+      } else {
+        buffer += piece;
+      }
+    }
+    if (buffer) fine.push(buffer);
+  }
+
+  const META_ONLY = /^(?:最终回答|经再次核验|综上|我会结合|接下来我|下面我|我明确了)/;
+  const ASK_PREFIX = /^(?:用户|访客)(?:现在)?问的是[^，,。]{0,40}[，,]\s*/;
+  const TOPIC_PREFIX = /^针对(?:这个|该)问题[，,]\s*/;
+
+  const seen = new Set<string>();
+  const steps: string[] = [];
+  for (const part of fine) {
+    let trimmed = part.trim().replace(ASK_PREFIX, "").replace(TOPIC_PREFIX, "").replace(SELF_PREFIX, "").trim();
+    if (trimmed.length < 4) continue;
+    if (META_ONLY.test(trimmed)) continue;
+    const key = trimmed.slice(0, 24);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (trimmed.length > 60) trimmed = `${trimmed.slice(0, 58).trimEnd()}…`;
+    steps.push(trimmed);
+    if (steps.length >= 4) break;
+  }
+  return steps;
+}
+
+function readThinking(message: ModelMessage | undefined): string[] {
+  if (!message) return [];
+  const raw = (message.reasoning_content || message.reasoning || "").toString().trim();
+  return toThinkingSteps(raw);
+}
 
 function cleanHistory(value: unknown): HistoryItem[] {
   if (!Array.isArray(value)) return [];
@@ -100,29 +169,55 @@ Deno.serve(async (req) => {
   const sessionId = cleanSessionId(body.sessionId, requestId);
   const lang = cleanLang(body.lang);
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 45_000);
+  const wantsThinking = body.thinking === true;
+  const timeout = setTimeout(() => controller.abort(), wantsThinking ? 60_000 : 45_000);
+  const thinkingAllowed = (Deno.env.get("ARK_THINKING") || "on").toLowerCase() !== "off";
+  // 深度思考可以单独指定一个更快的推理模型；未配置时沿用主模型
+  const thinkingModel = Deno.env.get("ARK_THINKING_MODEL") || model;
+  const thinkingEnabled = thinkingAllowed && wantsThinking;
+  const startedAt = Date.now();
 
-  try {
-    const upstream = await fetch(ARK_ENDPOINT, {
+  const payload = {
+    model,
+    messages: [
+      { role: "system", content: buildInstructions() },
+      ...history,
+      { role: "user", content: message },
+    ],
+    temperature: 0.4,
+    max_tokens: 2400,
+    stream: false,
+  };
+
+  const requestModel = (thinking: boolean) =>
+    fetch(ARK_ENDPOINT, {
       method: "POST",
       headers: {
         "Authorization": `Bearer ${apiKey}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model,
-        messages: [
-          { role: "system", content: buildInstructions() },
-          ...history,
-          { role: "user", content: message },
-        ],
-        thinking: { type: "disabled" },
-        temperature: 0.4,
-        max_tokens: 1200,
-        stream: false,
+        ...payload,
+        model: thinking ? thinkingModel : payload.model,
+        thinking: { type: thinking ? "enabled" : "disabled" },
       }),
       signal: controller.signal,
     });
+
+  try {
+    let upstream = await requestModel(thinkingEnabled);
+
+    // 模型不支持 thinking 时（400 且报错提到 thinking/reasoning）自动退回普通模式重试一次
+    if (!upstream.ok && thinkingEnabled && upstream.status === 400) {
+      const detail = await upstream.text();
+      if (/thinking|reasoning/i.test(detail)) {
+        console.warn(JSON.stringify({ requestId, note: "thinking unsupported, retrying without it" }));
+        upstream = await requestModel(false);
+      } else {
+        console.error(JSON.stringify({ requestId, upstreamStatus: 400, detail: detail.slice(0, 1200) }));
+        return json({ error: "Model request failed", code: "UPSTREAM_ERROR", requestId }, 502, origin);
+      }
+    }
 
     if (!upstream.ok) {
       const detail = await upstream.text();
@@ -131,15 +226,19 @@ Deno.serve(async (req) => {
     }
 
     const result = await upstream.json() as {
-      choices?: Array<{ message?: { content?: string } }>;
+      choices?: Array<{ message?: ModelMessage }>;
     };
-    const answer = result.choices?.[0]?.message?.content?.trim();
+    const message_ = result.choices?.[0]?.message;
+    const answer = message_?.content?.trim();
     if (!answer) {
       console.error(JSON.stringify({ requestId, error: "Empty model response" }));
       return json({ error: "Empty model response", code: "EMPTY_RESPONSE", requestId }, 502, origin);
     }
 
+    const thinking = readThinking(message_);
+    const thinkingMs = thinking.length ? Date.now() - startedAt : 0;
     const responseAnswer = answer.slice(0, 3000);
+
     await logDigitalTwinMessage({
       sessionId,
       requestId,
@@ -148,10 +247,71 @@ Deno.serve(async (req) => {
       lang,
       source: "text",
     });
-    return json({ answer: responseAnswer, requestId }, 200, origin);
+
+    console.log(JSON.stringify({
+      requestId,
+      thinkingSteps: thinking.length,
+      thinkingMs,
+      answerLength: responseAnswer.length,
+    }));
+
+    return json({ answer: responseAnswer, thinking, thinkingMs, requestId }, 200, origin);
   } catch (error) {
     const timedOut = error instanceof Error && error.name === "AbortError";
-    console.error(JSON.stringify({ requestId, error: error instanceof Error ? error.message : String(error) }));
+    console.error(JSON.stringify({
+      requestId,
+      error: error instanceof Error ? error.message : String(error),
+      thinking: thinkingEnabled,
+    }));
+
+    // 深度思考超时或断连时，回退到快速模式，保证访客一定拿到答案
+    if (thinkingEnabled) {
+      try {
+        const retryController = new AbortController();
+        const retryTimeout = setTimeout(() => retryController.abort(), 35_000);
+        const retry = await fetch(ARK_ENDPOINT, {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ ...payload, thinking: { type: "disabled" } }),
+          signal: retryController.signal,
+        });
+        clearTimeout(retryTimeout);
+        if (retry.ok) {
+          const retryResult = await retry.json() as {
+            choices?: Array<{ message?: ModelMessage }>;
+          };
+          const retryAnswer = retryResult.choices?.[0]?.message?.content?.trim();
+          if (retryAnswer) {
+            const responseAnswer = retryAnswer.slice(0, 3000);
+            await logDigitalTwinMessage({
+              sessionId,
+              requestId,
+              question: message,
+              answer: responseAnswer,
+              lang,
+              source: "text",
+            });
+            console.warn(JSON.stringify({ requestId, note: "deep thinking degraded to fast mode" }));
+            return json({
+              answer: responseAnswer,
+              thinking: [],
+              thinkingMs: 0,
+              degraded: true,
+              requestId,
+            }, 200, origin);
+          }
+        }
+      } catch (retryError) {
+        console.error(JSON.stringify({
+          requestId,
+          retryError: retryError instanceof Error ? retryError.message : String(retryError),
+        }));
+      }
+    }
+
     return json({
       error: timedOut ? "Model request timed out" : "Service unavailable",
       code: timedOut ? "TIMEOUT" : "SERVICE_ERROR",

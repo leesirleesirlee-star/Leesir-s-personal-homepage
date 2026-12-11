@@ -374,6 +374,16 @@
       </div>
 
       <div class="chat-composer">
+        <div class="chat-modes">
+          <button class="chat-mode" id="chat-deep" type="button" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a4 4 0 0 1 4 4c0 1.2-.5 2.2-1.3 3 .9.7 1.3 1.8 1.3 3a4 4 0 0 1-8 0c0-1.2.4-2.3 1.3-3A4.1 4.1 0 0 1 8 7a4 4 0 0 1 4-4Z"></path>
+              <path d="M12 3v16"></path>
+            </svg>
+            <span data-i18n="chat.deepThinking">深度思考</span>
+          </button>
+          <span class="chat-mode-hint" id="chat-deep-hint" data-i18n="chat.deepOff">开启后会先推理再作答，速度会慢一些</span>
+        </div>
         <div class="chat-input-wrap">
           <button class="chat-voice" id="chat-voice" type="button" aria-label="语音提问" data-i18n-aria="chat.voiceStart">
             <svg class="chat-voice-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -394,7 +404,7 @@
 
   <!-- ============ Footer ============ -->
   <footer class="footer">
-    <p data-i18n="footer.text">© 2026 Nick Lee · V6.6.9</p>
+    <p data-i18n="footer.text">© 2026 Nick Lee · V6.7.0</p>
   </footer>
 
   <!-- ============ Floating Chat Orb：主页面找到数字分身的入口 ============ -->

@@ -305,6 +305,222 @@
     }
   }
 
+  /* ---------- 状态层：Claude Code 骨架 + 三点轨道 ---------- */
+  var CC_FRAMES = ["·", "✢", "✳", "✶", "✻", "✽", "✽", "✻", "✶", "✳", "✢", "·"];
+  var CC_VERBS = {
+    requesting: ["连接", "取回", "握手", "等待"],
+    thinking: ["推敲", "推演", "掂量", "收敛", "检索", "梳理", "对焦", "溯源"],
+    responding: ["组织", "落笔", "铺陈"]
+  };
+  var CC_STALL_MS = 20000;
+  var activeCcStatus = null;
+
+  function ccIsZh() {
+    var lang = config && config.getLang ? String(config.getLang()).toLowerCase() : "zh";
+    return lang.indexOf("zh") === 0;
+  }
+
+  function setDeepThinking(on) {
+    var btn = byId("chat-deep");
+    if (!btn) return;
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    var hint = byId("chat-deep-hint");
+    if (hint) hint.textContent = t(on ? "chat.deepOn" : "chat.deepOff");
+    try {
+      window.localStorage.setItem("nick:deep-thinking", on ? "1" : "0");
+    } catch (error) {}
+  }
+
+  function isDeepThinking() {
+    var btn = byId("chat-deep");
+    return !!btn && btn.getAttribute("aria-pressed") === "true";
+  }
+
+  function pickThinkingVerb(mode) {
+    if (!ccIsZh()) {
+      return mode === "thinking" ? "Reasoning" : mode === "responding" ? "Writing" : "Thinking";
+    }
+    var pool = CC_VERBS[mode] || CC_VERBS.thinking;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  function createChevron() {
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("class", "cc-chev");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.8");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    svg.hidden = true;
+    var path = document.createElementNS(ns, "path");
+    path.setAttribute("d", "m6 9 6 6 6-6");
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function startCcStatus(el, mode) {
+    var glyph = el.querySelector(".cc-glyph");
+    var dots = el.querySelector(".cc-dots");
+    var verb = el.querySelector(".cc-verb");
+    var timer = el.querySelector(".cc-timer");
+    var reduced = window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    var current = mode;
+    var startedAt = performance.now();
+    var lastProgress = startedAt;
+    var frame = 0;
+    var alive = true;
+
+    el.dataset.mode = mode;
+    el.dataset.stall = "0";
+    verb.textContent = pickThinkingVerb(mode);
+    if (reduced) glyph.textContent = "●";
+    paint();
+
+    function paint() {
+      glyph.hidden = current !== "requesting";
+      dots.hidden = current !== "thinking";
+    }
+
+    function applyMode(next) {
+      if (next === current) return;
+      current = next;
+      el.dataset.mode = next;
+      el.dataset.stall = "0";
+      if (next === "thinking" || next === "responding") {
+        verb.textContent = pickThinkingVerb(next);
+      }
+      paint();
+    }
+
+    var tick = window.setInterval(function () {
+      if (!alive) return;
+      var seconds = (performance.now() - startedAt) / 1000;
+
+      // 等待超过 2.5 秒自动切到"思考"语气，避免长时间停在"连接"
+      if (current === "requesting" && seconds > 2.5) applyMode("thinking");
+
+      if (current === "requesting" && !reduced) {
+        glyph.textContent = CC_FRAMES[frame++ % CC_FRAMES.length];
+      }
+      var text = seconds.toFixed(1) + "s";
+      if (timer.textContent !== text) timer.textContent = text;
+      if (current !== "done" && performance.now() - lastProgress > CC_STALL_MS) {
+        el.dataset.stall = "1";
+      }
+    }, 120);
+
+    return {
+      el: el,
+      setMode: applyMode,
+      touch: function () {
+        lastProgress = performance.now();
+        el.dataset.stall = "0";
+      },
+      elapsed: function () {
+        return (performance.now() - startedAt) / 1000;
+      },
+      stop: function () {
+        if (!alive) return;
+        alive = false;
+        window.clearInterval(tick);
+      }
+    };
+  }
+
+  function playThinkingSteps(status, steps) {
+    var el = status.el;
+    var chev = el.querySelector(".cc-chev");
+    var host = el.querySelector(".cc-steps");
+    el.classList.add("cc-has-steps");
+    if (chev) chev.hidden = false;
+    host.textContent = "";
+    for (var i = 0; i < steps.length; i++) {
+      var row = document.createElement("div");
+      row.className = "cc-step";
+      row.style.animationDelay = (i * 90) + "ms";
+      var dot = document.createElement("span");
+      dot.className = "cc-step-dot";
+      dot.setAttribute("aria-hidden", "true");
+      var text = document.createElement("span");
+      text.className = "cc-step-text";
+      text.textContent = steps[i];
+      row.appendChild(dot);
+      row.appendChild(text);
+      host.appendChild(row);
+    }
+    status.setMode("thinking");
+    status.touch();
+    el.classList.add("is-open");
+    var head = el.querySelector(".cc-head");
+    if (head) head.setAttribute("aria-expanded", "true");
+    return 180 + steps.length * 90;
+  }
+
+  function finishThinking(status, hasSteps, secondsOverride) {
+    var el = status.el;
+    var seconds = typeof secondsOverride === "number" && secondsOverride >= 0
+      ? secondsOverride
+      : status.elapsed();
+    status.stop();
+    el.dataset.mode = "done";
+    el.dataset.stall = "0";
+
+    var glyph = el.querySelector(".cc-glyph");
+    var dots = el.querySelector(".cc-dots");
+    var verb = el.querySelector(".cc-verb");
+    var ellipsis = el.querySelector(".cc-ellipsis");
+    var meta = el.querySelector(".cc-meta");
+    if (!glyph || !verb) return;
+    if (glyph) { glyph.hidden = false; glyph.textContent = "✻"; }
+    if (dots) dots.hidden = true;
+    if (ellipsis) ellipsis.hidden = true;
+    if (meta) meta.hidden = true;
+    verb.hidden = false;
+    if (hasSteps) {
+      var template = t("chat.thoughtFor");
+      if (!template || template === "chat.thoughtFor") {
+        template = ccIsZh() ? "思考了 {seconds} 秒" : "Thought for {seconds}s";
+      }
+      verb.textContent = template.replace("{seconds}", seconds.toFixed(1));
+    } else {
+      verb.textContent = ccIsZh() ? "组织回答" : "Writing";
+    }
+  }
+
+  function dropCcHead(el) {
+    var head = el.querySelector(".cc-head");
+    var body = el.querySelector(".cc-body");
+    if (head) head.remove();
+    if (body) body.remove();
+    el.classList.remove("cc", "chat-loading", "cc-has-steps", "is-open");
+  }
+
+  function markCcNote(el, text) {
+    var glyph = el.querySelector(".cc-glyph");
+    var dots = el.querySelector(".cc-dots");
+    var verb = el.querySelector(".cc-verb");
+    var ellipsis = el.querySelector(".cc-ellipsis");
+    var meta = el.querySelector(".cc-meta");
+    if (glyph) { glyph.hidden = false; glyph.textContent = "✻"; }
+    if (dots) dots.hidden = true;
+    if (ellipsis) ellipsis.hidden = true;
+    if (meta) meta.hidden = true;
+    if (verb) { verb.hidden = false; verb.textContent = text; }
+  }
+
+  function collapseThinking(el) {
+    if (!el.classList.contains("cc-has-steps")) return;
+    el.classList.remove("is-open");
+    var head = el.querySelector(".cc-head");
+    if (head) head.setAttribute("aria-expanded", "false");
+  }
+
   function addMessage(role, text, loading) {
     var row = document.createElement("div");
     row.className = "chat-msg chat-msg--" + (role === "user" ? "user" : "ai");
@@ -328,13 +544,23 @@
       paragraph.className = "chat-answer chat-loading";
       paragraph.setAttribute("aria-label", t("chat.thinking"));
       if (role !== "user") {
-        var label = document.createElement("span");
-        label.className = "chat-thinking-label";
-        label.textContent = t("chat.thinkingInline");
-        label.setAttribute("data-text", t("chat.thinkingInline"));
+        paragraph.classList.add("cc");
+
+        var head = document.createElement("div");
+        head.className = "cc-head";
+        head.setAttribute("role", "button");
+        head.setAttribute("tabindex", "0");
+        head.setAttribute("aria-expanded", "false");
+
+        var glyph = document.createElement("span");
+        glyph.className = "cc-glyph";
+        glyph.setAttribute("aria-hidden", "true");
+        glyph.textContent = "·";
+
         var dots = document.createElement("span");
-        dots.className = "chat-thinking-dots";
+        dots.className = "cc-dots chat-thinking-dots";
         dots.setAttribute("aria-hidden", "true");
+        dots.hidden = true;
         var orbit = document.createElement("span");
         orbit.className = "chat-thinking-orbit";
         for (var d = 0; d < 3; d++) {
@@ -344,8 +570,58 @@
           orbit.appendChild(dot);
         }
         dots.appendChild(orbit);
-        paragraph.appendChild(label);
-        paragraph.appendChild(dots);
+
+        var verb = document.createElement("span");
+        verb.className = "cc-verb";
+        verb.textContent = pickThinkingVerb("requesting");
+
+        var ellipsis = document.createElement("span");
+        ellipsis.className = "cc-ellipsis";
+        ellipsis.textContent = "…";
+
+        var meta = document.createElement("span");
+        meta.className = "cc-meta";
+        var timer = document.createElement("span");
+        timer.className = "cc-timer";
+        timer.textContent = "0.0s";
+        meta.appendChild(document.createTextNode("("));
+        meta.appendChild(timer);
+        meta.appendChild(document.createTextNode(")"));
+
+        head.appendChild(glyph);
+        head.appendChild(dots);
+        head.appendChild(verb);
+        head.appendChild(ellipsis);
+        head.appendChild(meta);
+        head.appendChild(createChevron());
+
+        var thinkBody = document.createElement("div");
+        thinkBody.className = "cc-body";
+        var thinkInner = document.createElement("div");
+        thinkInner.className = "cc-inner";
+        var thinkSteps = document.createElement("div");
+        thinkSteps.className = "cc-steps";
+        thinkInner.appendChild(thinkSteps);
+        thinkBody.appendChild(thinkInner);
+
+        var answerBody = document.createElement("div");
+        answerBody.className = "cc-answer-body";
+
+        paragraph.appendChild(head);
+        paragraph.appendChild(thinkBody);
+        paragraph.appendChild(answerBody);
+
+        head.addEventListener("click", function () {
+          if (!paragraph.classList.contains("cc-has-steps")) return;
+          var open = paragraph.classList.toggle("is-open");
+          head.setAttribute("aria-expanded", open ? "true" : "false");
+        });
+        head.addEventListener("keydown", function (event) {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            head.click();
+          }
+        });
       } else {
         paragraph.textContent = text || "";
       }
@@ -355,6 +631,11 @@
     bubble.appendChild(paragraph);
     row.appendChild(bubble);
     byId("chat-thread").appendChild(row);
+    if (loading && role !== "user") {
+      if (activeCcStatus) activeCcStatus.stop();
+      activeCcStatus = startCcStatus(paragraph, "requesting");
+      paragraph.ccStatus = activeCcStatus;
+    }
     scrollToLatest();
     return paragraph;
   }
@@ -733,6 +1014,7 @@
     var reducedMotion = window.matchMedia &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     container.dataset.rawAnswer = text;
+    var target = container.querySelector ? (container.querySelector(".cc-answer-body") || container) : container;
     var blocks = splitAnswerBlocks(text);
     var blockIndex = 0;
     var activeChunk = null;
@@ -752,7 +1034,7 @@
     function renderBlock(block) {
       var node = document.createElement("div");
       node.className = "chat-chunk chat-chunk--rich";
-      container.appendChild(node);
+      target.appendChild(node);
       renderRichText(node, block.raw);
     }
 
@@ -778,7 +1060,7 @@
         window.setTimeout(runNext, 70);
         return;
       }
-      activeChunk = typeChunk(container, block.raw, function () {
+      activeChunk = typeChunk(target, block.raw, function () {
         activeChunk = null;
         runNext();
       });
@@ -796,7 +1078,7 @@
       renderRemaining();
     }
 
-    container.innerHTML = "";
+    target.innerHTML = "";
     container.removeAttribute("aria-label");
     container.setAttribute("aria-busy", "true");
     activeTypewriter = { finish: finishAll };
@@ -816,6 +1098,7 @@
   }
 
   function removeMessage(paragraph) {
+    if (paragraph && paragraph.ccStatus) paragraph.ccStatus.stop();
     var bubble = paragraph && paragraph.parentElement;
     var row = bubble && bubble.parentElement;
     if (row) row.remove();
@@ -867,20 +1150,46 @@
         message: message,
         history: priorHistory,
         lang: config.getLang(),
-        sessionId: getChatSessionId()
+        sessionId: getChatSessionId(),
+        thinking: isDeepThinking()
       },
-      timeout: 60000
+      timeout: isDeepThinking() ? 85000 : 60000
     }).then(function (data) {
       if (!data || !data.answer) throw new Error("Empty response");
       var answer = data.answer;
-      loading.classList.remove("chat-loading");
+      var steps = Array.isArray(data.thinking) ? data.thinking.filter(function (step) {
+        return typeof step === "string" && step.trim();
+      }) : [];
+      var status = loading.ccStatus || null;
+      var thinkSeconds = status ? status.elapsed() : 0;
+      if (typeof data.thinkingMs === "number" && data.thinkingMs > 0) {
+        thinkSeconds = data.thinkingMs / 1000;
+      }
       remember(message, answer);
       setStatus("");
-      typeAnswer(loading, answer, function () {
-        attachActions(loading.parentElement, loading);
-      });
+      loading.classList.remove("chat-loading");
+      var delay = 0;
+      if (status && steps.length) delay = playThinkingSteps(status, steps);
+      window.setTimeout(function () {
+        if (status) {
+          if (steps.length) {
+            finishThinking(status, true, thinkSeconds);
+            window.setTimeout(function () { collapseThinking(loading); }, 1200);
+          } else if (data.degraded) {
+            status.stop();
+            markCcNote(loading, ccIsZh() ? "思考超时，已直接作答" : "Thinking timed out, answered directly");
+          } else {
+            status.stop();
+            dropCcHead(loading);
+          }
+        }
+        typeAnswer(loading, answer, function () {
+          attachActions(loading.parentElement, loading);
+        });
+      }, delay);
     }).catch(function (error) {
       console.error("Digital twin text request failed:", error);
+      if (loading.ccStatus) loading.ccStatus.stop();
       loading.classList.remove("chat-loading");
       loading.removeAttribute("aria-label");
       loading.textContent = t("chat.textError");
@@ -973,6 +1282,7 @@
 
   function failVoice(key, loading, bubbleKey) {
     if (loading) {
+      if (loading.ccStatus) loading.ccStatus.stop();
       loading.classList.remove("chat-loading");
       loading.textContent = t(bubbleKey || "chat.voiceError");
       loading.parentElement.classList.add("chat-bubble-error");
@@ -1454,6 +1764,8 @@
       question.classList.remove("chat-loading");
       question.textContent = data.transcript || t("chat.noTranscript");
       loading.classList.remove("chat-loading");
+      if (loading.ccStatus) loading.ccStatus.stop();
+      dropCcHead(loading);
       if (data.transcript) remember(data.transcript, data.answer);
       resetVoice();
       typeAnswer(loading, data.answer, function () {
@@ -1534,6 +1846,15 @@
     if (!input) return;
     byId("chat-send").addEventListener("click", sendText);
     byId("chat-voice").addEventListener("click", startVoice);
+    var deepBtn = byId("chat-deep");
+    if (deepBtn) {
+      var storedDeep = null;
+      try { storedDeep = window.localStorage.getItem("nick:deep-thinking"); } catch (error) {}
+      setDeepThinking(storedDeep === "1");
+      deepBtn.addEventListener("click", function () {
+        setDeepThinking(deepBtn.getAttribute("aria-pressed") !== "true");
+      });
+    }
     input.addEventListener("input", function () {
       byId("chat-send").disabled = sending || !input.value.trim();
     });
