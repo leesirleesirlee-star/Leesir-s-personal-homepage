@@ -2849,6 +2849,8 @@ button.stat {
   gap: 9px;
   color: var(--text-secondary);
 }
+[hidden] { display: none !important; }
+
 /* ---------- 状态层：Claude Code 骨架 + 三点轨道 ---------- */
 .chat-answer.cc { display: block; }
 
@@ -2966,9 +2968,10 @@ button.stat {
 }
 /* 三点轨道：保留三角轨道旋转，按 Claude 波浪重调节奏 */
 .chat-thinking-dots {
+  display: inline-block;
   position: relative;
-  width: 20px;
-  height: 16px;
+  width: 26px;
+  height: 26px;
   flex-shrink: 0;
   color: var(--accent);
   transition: color 2s linear;
@@ -2979,43 +2982,51 @@ button.stat {
   right: 0;
   bottom: 0;
   left: 0;
-  animation: chat-dot-orbit 3.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
+
+/* 三颗点各自绕中心转，负延迟错开 120°：真正的三点轨道 */
 .chat-thinking-dots i {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  animation: chat-dot-orbit 3.6s linear infinite;
+}
+.chat-thinking-dots i:nth-child(2) { animation-delay: -1.2s; }
+.chat-thinking-dots i:nth-child(3) { animation-delay: -2.4s; }
+
+.chat-thinking-dots i span {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 0;
-  height: 0;
-  animation: chat-dot-move 3.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-}
-.chat-thinking-dots i:nth-child(1) { --x0: -5.2px; --tx: 0px; --ty: -4.4px; }
-.chat-thinking-dots i:nth-child(2) { --x0: 0px; --tx: 3.8px; --ty: 2.2px; }
-.chat-thinking-dots i:nth-child(3) { --x0: 5.2px; --tx: -3.8px; --ty: 2.2px; }
-.chat-thinking-dots i span {
-  position: absolute;
-  left: -1.7px;
-  top: -1.7px;
-  width: 3.4px;
-  height: 3.4px;
+  width: 4.5px;
+  height: 4.5px;
+  margin: -2.25px 0 0 -2.25px;
   border-radius: 50%;
   background: currentColor;
+  transform: translateY(-8.5px);
   animation: chat-dot-breathe 1.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 .chat-thinking-dots i:nth-child(2) span { animation-delay: 0.15s; }
 .chat-thinking-dots i:nth-child(3) span { animation-delay: 0.30s; }
-@keyframes chat-dot-move {
-  0%, 30% { transform: translate(var(--x0), 0); }
-  42%, 86% { transform: translate(var(--tx), var(--ty)); }
-  100% { transform: translate(var(--x0), 0); }
-}
+
+/* 刚发出请求时节奏快一点，进入思考后放慢——Claude 的扫描频率随状态变化 */
+.chat-answer[data-mode="requesting"] .chat-thinking-dots i { animation-duration: 2.6s; }
+.chat-answer[data-mode="requesting"] .chat-thinking-dots i span { animation-duration: 1.35s; }
+.chat-answer[data-mode="thinking"] .chat-thinking-dots i { animation-duration: 3.6s; }
+.chat-answer[data-mode="thinking"] .chat-thinking-dots i span { animation-duration: 1.9s; }
+
 @keyframes chat-dot-orbit {
-  0%, 36% { transform: rotate(0deg); }
-  86%, 100% { transform: rotate(360deg); }
+  to { transform: rotate(360deg); }
 }
 /* Claude 式脉冲：每颗点走完整条 暗→亮→暗，错峰 0.15s 形成波 */
 @keyframes chat-dot-breathe {
-  0%, 10% { transform: scale(0.72); opacity: 0.16; }
+  0%, 10% { transform: translateY(-8.5px) scale(0.74); opacity: 0.3; }
+  32% { transform: translateY(-8.5px) scale(1.16); opacity: 1; }
+  58%, 74% { transform: translateY(-8.5px) scale(1); opacity: 0.92; }
+  94%, 100% { transform: translateY(-8.5px) scale(0.74); opacity: 0.3; }
+}
   32% { transform: scale(1.14); opacity: 1; }
   58%, 74% { transform: scale(1); opacity: 0.9; }
   94%, 100% { transform: scale(0.72); opacity: 0.16; }
@@ -3095,7 +3106,10 @@ button.stat {
 @media (prefers-reduced-motion: reduce) {
   .chat-msg, .chat-voice.is-recording, .chat-bubble-ai p.is-typing::after, .chat-chunk.is-typing::after { animation: none; }
   .chat-thinking-orbit { animation: none; }
-  .chat-thinking-dots i { animation: none; transform: translate(0, -4.4px); }
+  .chat-thinking-dots i { animation: none; }
+  .chat-thinking-dots i:nth-child(1) { transform: rotate(0deg); }
+  .chat-thinking-dots i:nth-child(2) { transform: rotate(120deg); }
+  .chat-thinking-dots i:nth-child(3) { transform: rotate(240deg); }
   .chat-thinking-dots i:nth-child(2) { transform: translate(3.8px, 2.2px); }
   .chat-thinking-dots i:nth-child(3) { transform: translate(-3.8px, 2.2px); }
   .chat-thinking-dots i span { animation: none; transform: scale(0.95); opacity: 0.75; }

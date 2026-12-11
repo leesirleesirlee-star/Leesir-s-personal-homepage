@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>orbit check</title>
+<link rel="stylesheet" href="../assets/css/styles.css">
+<style>
+  body { background: var(--bg); padding: 40px; }
+  .row { margin-bottom: 28px; }
+  .label { font: 11px/1.6 monospace; color: #888; margin-bottom: 6px; }
+
+  .static i { animation: none !important; }
+  .static i:nth-child(1) { transform: rotate(0deg); }
+  .static i:nth-child(2) { transform: rotate(120deg); }
+  .static i:nth-child(3) { transform: rotate(240deg); }
+  .static i span { animation: none !important; opacity: 1 !important; }
+</style>
+</head>
+<body>
+<div class="row">
+  <div class="label">requesting</div>
+  <p class="chat-answer cc" data-mode="requesting">
+    <div class="cc-head">
+      <span class="cc-glyph" hidden>·</span>
+      <span class="cc-dots chat-thinking-dots"><span class="chat-thinking-orbit"><i><span></span></i><i><span></span></i><i><span></span></i></span></span>
+      <span class="cc-verb">连接</span>
+      <span class="cc-ellipsis">…</span>
+      <span class="cc-meta">(<span class="cc-timer">0.4s</span>)</span>
+    </div>
+  </p>
+</div>
+
+<div class="row">
+  <div class="label">thinking</div>
+  <p class="chat-answer cc" data-mode="thinking">
+    <div class="cc-head">
+      <span class="cc-glyph" hidden>·</span>
+      <span class="cc-dots chat-thinking-dots"><span class="chat-thinking-orbit"><i><span></span></i><i><span></span></i><i><span></span></i></span></span>
+      <span class="cc-verb">推敲</span>
+      <span class="cc-ellipsis">…</span>
+      <span class="cc-meta">(<span class="cc-timer">3.2s</span>)</span>
+    </div>
+  </p>
+</div>
+
+<div class="row">
+  <div class="label">done</div>
+  <p class="chat-answer cc" data-mode="done">
+    <div class="cc-head">
+      <span class="cc-glyph">✻</span>
+      <span class="cc-dots chat-thinking-dots" hidden><span class="chat-thinking-orbit"><i><span></span></i><i><span></span></i><i><span></span></i></span></span>
+      <span class="cc-verb">思考了 12.4 秒</span>
+    </div>
+  </p>
+</div>
+
+<div class="row">
+  <div class="label">几何校验（0/120/240 静态）</div>
+  <p class="chat-answer cc" data-mode="thinking" style="font-size:20px;">
+    <div class="cc-head">
+      <span class="cc-dots chat-thinking-dots static"><span class="chat-thinking-orbit"><i><span></span></i><i><span></span></i><i><span></span></i></span></span>
+      <span class="cc-verb">三点应成三角</span>
+    </div>
+  </p>
+</div>
+
+<div class="row">
+  <div class="label">三帧对照（冻结相位）</div>
+  <div style="display:flex; gap:40px;">
+    <div><p class="chat-answer cc" data-mode="thinking"><div class="cc-head"><span class="cc-glyph" hidden>·</span><span class="cc-dots chat-thinking-dots" style="--f:-0.2s"><span class="chat-thinking-orbit" style="animation-play-state:paused; animation-delay:-0.4s"><i><span></span></i><i><span></span></i><i><span></span></i></span></span><span class="cc-verb">A</span></div></p></div>
+    <div><p class="chat-answer cc" data-mode="thinking"><div class="cc-head"><span class="cc-glyph" hidden>·</span><span class="cc-dots chat-thinking-dots"><span class="chat-thinking-orbit" style="animation-play-state:paused; animation-delay:-1.6s"><i><span></span></i><i><span></span></i><i><span></span></i></span></span><span class="cc-verb">B</span></div></p></div>
+    <div><p class="chat-answer cc" data-mode="thinking"><div class="cc-head"><span class="cc-glyph" hidden>·</span><span class="cc-dots chat-thinking-dots"><span class="chat-thinking-orbit" style="animation-play-state:paused; animation-delay:-2.8s"><i><span></span></i><i><span></span></i><i><span></span></i></span></span><span class="cc-verb">C</span></div></p></div>
+  </div>
+</div>
+</body>
+</html>

@@ -385,9 +385,11 @@
     if (reduced) glyph.textContent = "●";
     paint();
 
+    // 三点轨道是主页的标志：整个等待期都在，星形只做收尾
     function paint() {
-      glyph.hidden = current !== "requesting";
-      dots.hidden = current !== "thinking";
+      var waiting = current === "requesting" || current === "thinking";
+      glyph.hidden = waiting;
+      dots.hidden = !waiting;
     }
 
     function applyMode(next) {
@@ -408,9 +410,6 @@
       // 等待超过 2.5 秒自动切到"思考"语气，避免长时间停在"连接"
       if (current === "requesting" && seconds > 2.5) applyMode("thinking");
 
-      if (current === "requesting" && !reduced) {
-        glyph.textContent = CC_FRAMES[frame++ % CC_FRAMES.length];
-      }
       var text = seconds.toFixed(1) + "s";
       if (timer.textContent !== text) timer.textContent = text;
       if (current !== "done" && performance.now() - lastProgress > CC_STALL_MS) {
