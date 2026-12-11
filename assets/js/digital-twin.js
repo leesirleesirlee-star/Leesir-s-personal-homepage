@@ -12,7 +12,10 @@
   var preferredApiBase = null;
   var languageRefreshers = [];
 
-  function t(key) { return config.text(key); }
+  function t(key) {
+    if (!config || typeof config.text !== "function") return key || "";
+    return config.text(key);
+  }
   function byId(id) { return document.getElementById(id); }
   function scrollToLatest() {
     var scroll = byId("chat-scroll");
@@ -1133,6 +1136,116 @@
     history = history.slice(-8);
   }
 
+  function splitReasoning(text) {
+    var raw = String(text || "");
+    var chunks = [];
+    var buf = "";
+    for (var i = 0; i < raw.length; i++) {
+      var ch = raw.charAt(i);
+      buf += ch;
+      if ("。！？；\n".indexOf(ch) >= 0) {
+        if (buf.trim().length >= 4) chunks.push(buf.trim());
+        buf = "";
+      }
+    }
+    if (buf.trim().length >= 4) chunks.push(buf.trim());
+    var out = [];
+    for (var j = 0; j < chunks.length && out.length < 4; j++) {
+      var line = chunks[j].replace(/\s+/g, " ").trim();
+      if (!line) continue;
+      if (line.length > 62) line = line.slice(0, 60).trim() + "…";
+      out.push(line);
+    }
+    return out;
+  }
+
+  function callStreamingFunction(name, options) {
+    var bases = apiBases();
+    var anonKey = config.supabaseAnonKey || "";
+    var controller = new AbortController();
+    var gotFirstByte = false;
+    var ttfbFired = false;
+    // 上游排队时可能一分钟都不吐第一个字：22 秒没有首字节就放弃，前端转快速模式
+    var firstByteTimer = window.setTimeout(function () {
+      ttfbFired = true;
+      controller.abort();
+    }, 22000);
+    var timer = window.setTimeout(function () { controller.abort(); }, 90000);
+    var reasoning = "";
+    var answer = "";
+    var onReasoning = options.onReasoning;
+
+    return window.fetch(functionEndpoint(bases[0], name), {
+      method: "POST",
+      headers: {
+        "apikey": anonKey,
+        "Authorization": "Bearer " + anonKey,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(options.body),
+      signal: controller.signal
+    }).then(function (response) {
+      if (!response.ok) {
+        return response.text().then(function (text) {
+          var parsed = null;
+          try { parsed = JSON.parse(text); } catch (error) {}
+          if (parsed && parsed.error) throw apiError(parsed.error, parsed.code || "HTTP", response.status, false);
+          throw apiError("Stream request failed", "HTTP", response.status, false);
+        });
+      }
+      if (!response.body) throw apiError("Stream unavailable", "NETWORK", 0, false);
+
+      var reader = response.body.getReader();
+      var decoder = new TextDecoder();
+      var buffer = "";
+
+      function pump() {
+        return reader.read().then(function (result) {
+          if (result.done) return;
+          buffer += decoder.decode(result.value, { stream: true });
+          var lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+          for (var i = 0; i < lines.length; i++) {
+            var line = lines[i].trim();
+            if (line.indexOf("data:") !== 0) continue;
+            var chunk = line.slice(5).trim();
+            if (!chunk || chunk === "[DONE]") continue;
+            var parsed = null;
+            try { parsed = JSON.parse(chunk); } catch (error) { continue; }
+            var delta = (parsed.choices && parsed.choices[0] && parsed.choices[0].delta) || {};
+            if (!gotFirstByte && (delta.reasoning_content || delta.content)) {
+              gotFirstByte = true;
+              window.clearTimeout(firstByteTimer);
+            }
+            if (delta.reasoning_content) {
+              reasoning += delta.reasoning_content;
+              if (onReasoning) onReasoning(reasoning);
+            }
+            if (delta.content) answer += delta.content;
+          }
+          return pump();
+        });
+      }
+
+      return pump().then(function () {
+        return {
+          answer: answer.trim(),
+          thinking: splitReasoning(reasoning),
+          thinkingMs: 0,
+          streamed: true
+        };
+      });
+    }).catch(function (error) {
+      if (ttfbFired && !gotFirstByte) {
+        throw apiError("Thinking timed out before first token", "TTFB", 0, false);
+      }
+      throw error;
+    }).finally(function () {
+      window.clearTimeout(timer);
+      window.clearTimeout(firstByteTimer);
+    });
+  }
+
   function sendText() {
     var input = byId("chat-input");
     var message = input.value.trim();
@@ -1145,16 +1258,50 @@
     setSending(true);
     var loading = addMessage("ai", "…", true);
 
-    callFunction("digital-twin-chat", {
-      body: {
-        message: message,
-        history: priorHistory,
-        lang: config.getLang(),
-        sessionId: getChatSessionId(),
-        thinking: isDeepThinking()
-      },
-      timeout: isDeepThinking() ? 85000 : 60000
-    }).then(function (data) {
+    var deep = isDeepThinking();
+    var liveEl = null;
+    var request;
+
+    if (deep) {
+      // 深度模式：SSE 边想边推，思考文字实时可见
+      request = callStreamingFunction("digital-twin-chat", {
+        body: {
+          message: message,
+          history: priorHistory,
+          lang: config.getLang(),
+          sessionId: getChatSessionId(),
+          thinking: true,
+          stream: true
+        },
+        onReasoning: function (text) {
+          var liveStatus = loading.ccStatus;
+          if (liveStatus) liveStatus.setMode("thinking");
+          if (!liveEl) {
+            liveEl = document.createElement("p");
+            liveEl.className = "cc-live";
+            var head = loading.querySelector(".cc-head");
+            if (head && head.parentNode) head.parentNode.insertBefore(liveEl, head.nextSibling);
+            else loading.appendChild(liveEl);
+          }
+          var tail = text.replace(/\s+/g, " ").trim();
+          if (tail.length > 46) tail = "…" + tail.slice(-46);
+          liveEl.textContent = tail;
+        }
+      });
+    } else {
+      request = callFunction("digital-twin-chat", {
+        body: {
+          message: message,
+          history: priorHistory,
+          lang: config.getLang(),
+          sessionId: getChatSessionId(),
+          thinking: false
+        },
+        timeout: 60000
+      });
+    }
+
+    function applyAnswer(data) {
       if (!data || !data.answer) throw new Error("Empty response");
       var answer = data.answer;
       var steps = Array.isArray(data.thinking) ? data.thinking.filter(function (step) {
@@ -1168,6 +1315,7 @@
       remember(message, answer);
       setStatus("");
       loading.classList.remove("chat-loading");
+      if (liveEl && liveEl.parentNode) liveEl.parentNode.removeChild(liveEl);
       var delay = 0;
       if (status && steps.length) delay = playThinkingSteps(status, steps);
       window.setTimeout(function () {
@@ -1187,15 +1335,49 @@
           attachActions(loading.parentElement, loading);
         });
       }, delay);
-    }).catch(function (error) {
+    }
+
+    function showError(error) {
       console.error("Digital twin text request failed:", error);
       if (loading.ccStatus) loading.ccStatus.stop();
+      if (liveEl && liveEl.parentNode) liveEl.parentNode.removeChild(liveEl);
       loading.classList.remove("chat-loading");
       loading.removeAttribute("aria-label");
       loading.textContent = t("chat.textError");
       loading.parentElement.classList.add("chat-bubble-error");
       setStatus("chat.voiceFallback");
-    }).finally(function () {
+    }
+
+    request.then(applyAnswer).catch(function (error) {
+      // 深度思考迟迟没有首字节 → 退回快速模式，保证一定有答案
+      var shouldFallback = deep && error && (
+        error.code === "TTFB" ||
+        error.code === "NETWORK" ||
+        error.name === "AbortError"
+      );
+      if (!shouldFallback) {
+        showError(error);
+        return;
+      }
+      if (liveEl) {
+        liveEl.textContent = ccIsZh()
+          ? "思考排队中，先切到快速作答…"
+          : "Thinking is queued, switching to fast mode…";
+      }
+      return callFunction("digital-twin-chat", {
+        body: {
+          message: message,
+          history: priorHistory,
+          lang: config.getLang(),
+          sessionId: getChatSessionId(),
+          thinking: false
+        },
+        timeout: 60000
+      }).then(function (data) {
+        if (data) data.degraded = true;
+        applyAnswer(data);
+      }).catch(showError);
+        }).finally(function () {
       setSending(false);
       byId("chat-input").focus();
       scrollToLatest();
@@ -1894,6 +2076,7 @@
   window.NickDigitalTwin = {
     init: init,
     refreshLanguage: function () {
+      if (!config) return;
       for (var i = 0; i < languageRefreshers.length; i++) languageRefreshers[i]();
       setDeepThinking(isDeepThinking());
     }

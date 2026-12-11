@@ -170,10 +170,13 @@ Deno.serve(async (req) => {
   const lang = cleanLang(body.lang);
   const controller = new AbortController();
   const wantsThinking = body.thinking === true;
-  const timeout = setTimeout(() => controller.abort(), wantsThinking ? 60_000 : 45_000);
+  const timeout = setTimeout(() => controller.abort(), wantsThinking ? 25_000 : 45_000);
   const thinkingAllowed = (Deno.env.get("ARK_THINKING") || "on").toLowerCase() !== "off";
   // 深度思考可以单独指定一个更快的推理模型；未配置时沿用主模型
   const thinkingModel = Deno.env.get("ARK_THINKING_MODEL") || model;
+  // 思考强度：low 明显更快，且思考 token 计入 max_tokens，双重约束可避免 60s+ 长思考
+  const thinkingEffort = Deno.env.get("ARK_THINKING_EFFORT") || "low";
+  const thinkingMaxTokens = Number(Deno.env.get("ARK_THINKING_MAX_TOKENS") || "1400");
   const thinkingEnabled = thinkingAllowed && wantsThinking;
   const startedAt = Date.now();
 
@@ -189,8 +192,9 @@ Deno.serve(async (req) => {
     stream: false,
   };
 
-  const requestModel = (thinking: boolean) =>
-    fetch(ARK_ENDPOINT, {
+  const requestModel = (mode: "think" | "fast", withEffort = true) => {
+    const thinking = mode === "think";
+    return fetch(ARK_ENDPOINT, {
       method: "POST",
       headers: {
         "Authorization": `Bearer ${apiKey}`,
@@ -199,20 +203,123 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         ...payload,
         model: thinking ? thinkingModel : payload.model,
+        // 思考 token 与回答共用 max_tokens，深度模式单独收窄，避免无界长思考
+        max_tokens: thinking ? thinkingMaxTokens : payload.max_tokens,
         thinking: { type: thinking ? "enabled" : "disabled" },
+        // Chat API 用顶层 reasoning_effort（reasoning.effort 属于 Responses API，在这里会被忽略）
+        ...(thinking && withEffort ? { reasoning_effort: thinkingEffort } : {}),
       }),
       signal: controller.signal,
     });
+  };
+
+  // 深度模式走 SSE：思考与回答边生成边推送，前端不必空等 30 秒
+  if (thinkingEnabled && body.stream === true) {
+    // 流式路径单独计时：长思考靠 SSE 保活，不能被非流式的 25s 掐断
+    clearTimeout(timeout);
+    const streamController = new AbortController();
+    const streamTimeout = setTimeout(() => streamController.abort(), 70_000);
+    const streamUpstream = await fetch(ARK_ENDPOINT, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        ...payload,
+        model: thinkingModel,
+        max_tokens: thinkingMaxTokens,
+        thinking: { type: "enabled" },
+        reasoning_effort: thinkingEffort,
+        stream: true,
+      }),
+      signal: streamController.signal,
+    });
+
+    if (!streamUpstream.ok || !streamUpstream.body) {
+      const detail = await streamUpstream.text().catch(() => "");
+      console.error(JSON.stringify({
+        requestId,
+        note: "stream upstream failed",
+        status: streamUpstream.status,
+        detail: detail.slice(0, 600),
+      }));
+      return json({ error: "Model request failed", code: "UPSTREAM_ERROR", requestId }, 502, origin);
+    }
+
+    const [toClient, toLogger] = streamUpstream.body.tee();
+
+    // 旁路：累积回答文本用于日志与审计，不阻塞推送
+    (async () => {
+      const reader = toLogger.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let answer = "";
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith("data:")) continue;
+            const chunk = trimmed.slice(5).trim();
+            if (!chunk || chunk === "[DONE]") continue;
+            try {
+              const parsed = JSON.parse(chunk) as {
+                choices?: Array<{ delta?: { content?: string } }>;
+              };
+              const piece = parsed.choices?.[0]?.delta?.content;
+              if (piece) answer += piece;
+            } catch (_) { /* 忽略半包 */ }
+          }
+        }
+      } catch (_) { /* 流被中断时忽略 */ }
+      if (answer.trim()) {
+        await logDigitalTwinMessage({
+          sessionId,
+          requestId,
+          question: message,
+          answer: answer.trim().slice(0, 3000),
+          lang,
+          source: "text",
+        });
+      }
+      console.log(JSON.stringify({ requestId, stream: true, answerLength: answer.length }));
+    })();
+
+    return new Response(toClient, {
+      status: 200,
+      headers: {
+        ...corsHeaders(origin),
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+        "X-Request-Id": requestId,
+      },
+    });
+  }
 
   try {
-    let upstream = await requestModel(thinkingEnabled);
+    let upstream = await requestModel(thinkingEnabled ? "think" : "fast");
 
-    // 模型不支持 thinking 时（400 且报错提到 thinking/reasoning）自动退回普通模式重试一次
+    // 兼容不同模型：effort 不被接受 → 去掉 effort 但保留 thinking；thinking 都不支持 → 退回快速模式
     if (!upstream.ok && thinkingEnabled && upstream.status === 400) {
       const detail = await upstream.text();
-      if (/thinking|reasoning/i.test(detail)) {
+      if (/reasoning|effort/i.test(detail)) {
+        console.warn(JSON.stringify({ requestId, note: "reasoning.effort unsupported, retrying without it" }));
+        upstream = await requestModel("think", false);
+        if (!upstream.ok && upstream.status === 400) {
+          const second = await upstream.text();
+          if (/thinking|reasoning|effort/i.test(second)) {
+            upstream = await requestModel("fast");
+          }
+        }
+      } else if (/thinking/i.test(detail)) {
         console.warn(JSON.stringify({ requestId, note: "thinking unsupported, retrying without it" }));
-        upstream = await requestModel(false);
+        upstream = await requestModel("fast");
       } else {
         console.error(JSON.stringify({ requestId, upstreamStatus: 400, detail: detail.slice(0, 1200) }));
         return json({ error: "Model request failed", code: "UPSTREAM_ERROR", requestId }, 502, origin);
@@ -226,7 +333,11 @@ Deno.serve(async (req) => {
     }
 
     const result = await upstream.json() as {
-      choices?: Array<{ message?: ModelMessage }>;
+      choices?: Array<{ message?: ModelMessage; finish_reason?: string }>;
+      usage?: {
+        completion_tokens?: number;
+        completion_tokens_details?: { reasoning_tokens?: number };
+      };
     };
     const message_ = result.choices?.[0]?.message;
     const answer = message_?.content?.trim();
@@ -248,14 +359,21 @@ Deno.serve(async (req) => {
       source: "text",
     });
 
+    const usage = {
+      reasoningTokens: result.usage?.completion_tokens_details?.reasoning_tokens ?? 0,
+      completionTokens: result.usage?.completion_tokens ?? 0,
+      finishReason: result.choices?.[0]?.finish_reason || "",
+    };
+
     console.log(JSON.stringify({
       requestId,
       thinkingSteps: thinking.length,
       thinkingMs,
       answerLength: responseAnswer.length,
+      ...usage,
     }));
 
-    return json({ answer: responseAnswer, thinking, thinkingMs, requestId }, 200, origin);
+    return json({ answer: responseAnswer, thinking, thinkingMs, requestId, usage }, 200, origin);
   } catch (error) {
     const timedOut = error instanceof Error && error.name === "AbortError";
     console.error(JSON.stringify({

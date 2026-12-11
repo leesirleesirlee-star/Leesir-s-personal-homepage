@@ -2906,6 +2906,31 @@ button.stat {
 [data-theme="dark"] .chat-answer[data-stall="1"] .cc-dots { color: #E88A8A; }
 
 /* 折叠的思考过程 */
+.cc-live {
+  margin: 2px 0 0 0;
+  padding-left: 14px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  opacity: 0.75;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.cc-live::before {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+  opacity: 0.6;
+}
+
 .cc-body {
   display: grid;
   grid-template-rows: 0fr;

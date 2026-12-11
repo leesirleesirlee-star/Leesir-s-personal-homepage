@@ -133,8 +133,8 @@
       "chat.thinkingInline": "正在思考",
       "chat.thoughtFor": "思考了 {seconds} 秒",
       "chat.deepThinking": "深度思考",
-      "chat.deepOff": "开启后会先推理再作答，速度会慢一些",
-      "chat.deepOn": "已开启，回答前会展示推理过程",
+      "chat.deepOff": "开启后边思考边回答，通常 15–25 秒",
+      "chat.deepOn": "已开启，边思考边回答",
       "chat.textError": "这次没连上，麻烦稍后再试一次。",
       "chat.voiceFallback": "你仍可以改用文字提问。",
       "chat.voiceStart": "语音提问",
@@ -350,8 +350,8 @@
       "chat.thinkingInline": "Thinking",
       "chat.thoughtFor": "Thought for {seconds}s",
       "chat.deepThinking": "Deep thinking",
-      "chat.deepOff": "Slower, but shows the reasoning first",
-      "chat.deepOn": "On. Reasoning will be shown before the answer.",
+      "chat.deepOff": "Streams its reasoning; usually 15–25s",
+      "chat.deepOn": "On. Reasons and answers as it goes.",
       "chat.textError": "I couldn't connect this time. Please try again in a moment.",
       "chat.voiceFallback": "You can still ask by text.",
       "chat.voiceStart": "Ask by voice",
@@ -1781,16 +1781,26 @@
     });
   }
 
-  /* ---------- 6. 初始化 ---------- */
-  applyTheme(detectTheme());
-  applyLang(detectLang());
-  initReveal();
-  initNavbar();
-  initModal();
-  initExpand();
-  initViewSwitch();
-  initBackToTop();
-  initChat();
-  initContactCopy();
-  initFeedback();
+  /* ---------- 6. 初始化 ----------
+     每个模块独立 try/catch：任一模块异常都不许拖垮整页
+     （曾因分身模块在 applyLang 阶段抛错，导致 initReveal 未执行、整页停在 opacity:0） */
+  function safe(name, fn) {
+    try {
+      fn();
+    } catch (error) {
+      if (window.console && console.error) console.error("[init:" + name + "]", error);
+    }
+  }
+
+  safe("theme", function () { applyTheme(detectTheme()); });
+  safe("lang", function () { applyLang(detectLang()); });
+  safe("reveal", initReveal);
+  safe("navbar", initNavbar);
+  safe("modal", initModal);
+  safe("expand", initExpand);
+  safe("view", initViewSwitch);
+  safe("backToTop", initBackToTop);
+  safe("chat", initChat);
+  safe("contactCopy", initContactCopy);
+  safe("feedback", initFeedback);
 })();
