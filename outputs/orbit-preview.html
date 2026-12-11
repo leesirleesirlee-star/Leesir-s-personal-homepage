@@ -72,5 +72,26 @@
     <div><p class="chat-answer cc" data-mode="thinking"><div class="cc-head"><span class="cc-glyph" hidden>·</span><span class="cc-dots chat-thinking-dots"><span class="chat-thinking-orbit" style="animation-play-state:paused; animation-delay:-2.8s"><i><span></span></i><i><span></span></i><i><span></span></i></span></span><span class="cc-verb">C</span></div></p></div>
   </div>
 </div>
+<pre id="probe" style="color:#8f8;font-size:12px"></pre>
+<script>
+window.addEventListener("load", function () {
+  var lines = [];
+  var rows = document.querySelectorAll(".row");
+  rows.forEach(function (row, idx) {
+    var dots = row.querySelector(".chat-thinking-dots");
+    if (!dots) return;
+    var box = dots.getBoundingClientRect();
+    var parts = ["row" + idx + " box " + box.width.toFixed(1) + "x" + box.height.toFixed(1)];
+    var spans = dots.querySelectorAll("span > i > span");
+    spans.forEach(function (sp, k) {
+      var r = sp.getBoundingClientRect();
+      var cs = getComputedStyle(sp.parentNode);
+      parts.push("p" + k + "(" + (r.left + r.width / 2 - box.left).toFixed(1) + "," + (r.top + r.height / 2 - box.top).toFixed(1) + ") rot=" + (cs.transform || "none").slice(0, 30));
+    });
+    lines.push(parts.join("  |  "));
+  });
+  document.getElementById("probe").textContent = lines.join("\n");
+});
+</script>
 </body>
 </html>

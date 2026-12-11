@@ -2970,8 +2970,8 @@ button.stat {
 .chat-thinking-dots {
   display: inline-block;
   position: relative;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
   color: var(--accent);
   transition: color 2s linear;
@@ -3000,16 +3000,16 @@ button.stat {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 4.5px;
-  height: 4.5px;
-  margin: -2.25px 0 0 -2.25px;
+  width: 5.2px;
+  height: 5.2px;
+  margin: -2.6px 0 0 -2.6px;
   border-radius: 50%;
   background: currentColor;
-  transform: translateY(-8.5px);
+  transform: translateY(-10.5px);
   animation: chat-dot-breathe 1.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
-.chat-thinking-dots i:nth-child(2) span { animation-delay: 0.15s; }
-.chat-thinking-dots i:nth-child(3) span { animation-delay: 0.30s; }
+.chat-thinking-dots i:nth-child(2) span { animation-delay: -0.15s; }
+.chat-thinking-dots i:nth-child(3) span { animation-delay: -0.30s; }
 
 /* 刚发出请求时节奏快一点，进入思考后放慢——Claude 的扫描频率随状态变化 */
 .chat-answer[data-mode="requesting"] .chat-thinking-dots i { animation-duration: 2.6s; }
@@ -3022,10 +3022,10 @@ button.stat {
 }
 /* Claude 式脉冲：每颗点走完整条 暗→亮→暗，错峰 0.15s 形成波 */
 @keyframes chat-dot-breathe {
-  0%, 10% { transform: translateY(-8.5px) scale(0.74); opacity: 0.3; }
-  32% { transform: translateY(-8.5px) scale(1.16); opacity: 1; }
-  58%, 74% { transform: translateY(-8.5px) scale(1); opacity: 0.92; }
-  94%, 100% { transform: translateY(-8.5px) scale(0.74); opacity: 0.3; }
+  0%, 10% { transform: translateY(-10.5px) scale(0.78); opacity: 0.55; }
+  32% { transform: translateY(-10.5px) scale(1.16); opacity: 1; }
+  58%, 74% { transform: translateY(-10.5px) scale(1); opacity: 0.92; }
+  94%, 100% { transform: translateY(-10.5px) scale(0.78); opacity: 0.55; }
 }
   32% { transform: scale(1.14); opacity: 1; }
   58%, 74% { transform: scale(1); opacity: 0.9; }
@@ -3110,9 +3110,8 @@ button.stat {
   .chat-thinking-dots i:nth-child(1) { transform: rotate(0deg); }
   .chat-thinking-dots i:nth-child(2) { transform: rotate(120deg); }
   .chat-thinking-dots i:nth-child(3) { transform: rotate(240deg); }
-  .chat-thinking-dots i:nth-child(2) { transform: translate(3.8px, 2.2px); }
-  .chat-thinking-dots i:nth-child(3) { transform: translate(-3.8px, 2.2px); }
-  .chat-thinking-dots i span { animation: none; transform: scale(0.95); opacity: 0.75; }
+  /* 静态三角也要留在半径上，否则三点会缩回中心挤成一团 */
+  .chat-thinking-dots i span { animation: none; transform: translateY(-10.5px); opacity: 0.85; }
   .cc-glyph { animation: cc-glyph-breathe 2s steps(1, end) infinite; }
   .cc-chev { transition: none; }
   .cc-step { animation: none; opacity: 1; transform: none; }
