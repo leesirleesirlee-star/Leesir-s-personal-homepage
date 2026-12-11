@@ -171,7 +171,8 @@ Deno.serve(async (req) => {
   const controller = new AbortController();
   const wantsThinking = body.thinking === true;
   const timeout = setTimeout(() => controller.abort(), wantsThinking ? 25_000 : 45_000);
-  const thinkingAllowed = (Deno.env.get("ARK_THINKING") || "on").toLowerCase() !== "off";
+  // 深度思考已下线：默认关闭，即使旧版前端仍传 thinking:true 也直接走快速模式
+  const thinkingAllowed = (Deno.env.get("ARK_THINKING") || "off").toLowerCase() === "on";
   // 深度思考可以单独指定一个更快的推理模型；未配置时沿用主模型
   const thinkingModel = Deno.env.get("ARK_THINKING_MODEL") || model;
   // 思考强度：low 明显更快，且思考 token 计入 max_tokens，双重约束可避免 60s+ 长思考
