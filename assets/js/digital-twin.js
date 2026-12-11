@@ -1895,6 +1895,7 @@
     init: init,
     refreshLanguage: function () {
       for (var i = 0; i < languageRefreshers.length; i++) languageRefreshers[i]();
+      setDeepThinking(isDeepThinking());
     }
   };
 })();
